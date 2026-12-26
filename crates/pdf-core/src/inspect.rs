@@ -82,17 +82,8 @@ pub fn requires_password(path: &Path) -> Result<bool> {
     Ok(probe.decrypt("").is_err())
 }
 
-pub fn inspect_pdf(path: &Path) -> Result<PdfMetadata> {
-    let meta = std::fs::metadata(path)?;
-    let doc = match Document::load(path) {
-        Ok(d) => d,
-        Err(lopdf::Error::InvalidPassword | lopdf::Error::Decryption(_)) => {
-            return Err(PdfError::PasswordRequired);
-        }
-        Err(e) => return Err(PdfError::Lopdf(e)),
-    };
+fn inspect_loaded_doc(path: &Path, meta: &std::fs::Metadata, doc: &Document) -> PdfMetadata {
     let encrypted = doc.is_encrypted();
-
     let (title, author, subject, creator) = doc
         .trailer
         .get(b"Info")
@@ -102,10 +93,10 @@ pub fn inspect_pdf(path: &Path) -> Result<PdfMetadata> {
         .and_then(|o| o.as_dict().ok())
         .map(|dict| {
             (
-                read_info_string(&doc, dict, b"Title"),
-                read_info_string(&doc, dict, b"Author"),
-                read_info_string(&doc, dict, b"Subject"),
-                read_info_string(&doc, dict, b"Creator"),
+                read_info_string(doc, dict, b"Title"),
+                read_info_string(doc, dict, b"Author"),
+                read_info_string(doc, dict, b"Subject"),
+                read_info_string(doc, dict, b"Creator"),
             )
         })
         .unwrap_or((None, None, None, None));
@@ -113,8 +104,8 @@ pub fn inspect_pdf(path: &Path) -> Result<PdfMetadata> {
     let page_map = doc.get_pages();
     let mut pages = Vec::with_capacity(page_map.len());
     for (page_num, page_id) in page_map {
-        let (eff_w, eff_h) = displayed_size(&doc, page_id);
-        let rot = i64::from(page_rotation(&doc, page_id));
+        let (eff_w, eff_h) = displayed_size(doc, page_id);
+        let rot = i64::from(page_rotation(doc, page_id));
         pages.push(PageInfo {
             page_number: page_num,
             width_pt: eff_w,
@@ -128,7 +119,7 @@ pub fn inspect_pdf(path: &Path) -> Result<PdfMetadata> {
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| "document.pdf".to_string());
 
-    Ok(PdfMetadata {
+    PdfMetadata {
         file_name,
         file_path: path.to_string_lossy().to_string(),
         file_size_bytes: meta.len(),
@@ -140,12 +131,40 @@ pub fn inspect_pdf(path: &Path) -> Result<PdfMetadata> {
         subject,
         creator,
         pages,
-    })
+    }
+}
+
+pub fn inspect_pdf(path: &Path) -> Result<PdfMetadata> {
+    let meta = std::fs::metadata(path)?;
+    let doc = match Document::load(path) {
+        Ok(d) => d,
+        Err(lopdf::Error::InvalidPassword | lopdf::Error::Decryption(_)) => {
+            return Err(PdfError::PasswordRequired);
+        }
+        Err(e) => return Err(PdfError::Lopdf(e)),
+    };
+    Ok(inspect_loaded_doc(path, &meta, &doc))
+}
+
+pub fn inspect_pdf_unlocked(path: &Path) -> Result<PdfMetadata> {
+    let meta = std::fs::metadata(path)?;
+    let mut doc = match Document::load(path) {
+        Ok(d) => d,
+        Err(lopdf::Error::InvalidPassword | lopdf::Error::Decryption(_)) => {
+            return Err(PdfError::PasswordRequired);
+        }
+        Err(e) => return Err(PdfError::Lopdf(e)),
+    };
+    if doc.is_encrypted() && doc.decrypt("").is_err() {
+        return Err(PdfError::PasswordRequired);
+    }
+    Ok(inspect_loaded_doc(path, &meta, &doc))
 }
 
 pub fn extract_text(path: &Path, pages: Option<&[u32]>) -> Result<String> {
     let doc = Document::load(path)?;
-    let total = doc.get_pages().len() as u32;
+    let page_map = doc.get_pages();
+    let total = page_map.len() as u32;
     let selected: Vec<u32> = match pages {
         Some(list) if !list.is_empty() => {
             for &p in list {
@@ -157,7 +176,6 @@ pub fn extract_text(path: &Path, pages: Option<&[u32]>) -> Result<String> {
         }
         _ => (1..=total).collect(),
     };
-    let page_map = doc.get_pages();
     let mut pages_text = Vec::new();
     for p in &selected {
         let positioned = page_map
@@ -189,11 +207,11 @@ pub fn search_text(path: &Path, query: &str) -> Result<Vec<SearchHit>> {
         return Ok(Vec::new());
     }
     let doc = Document::load(path)?;
-    let total = doc.get_pages().len() as u32;
+    let page_map = doc.get_pages();
+    let total = page_map.len() as u32;
     let mut hits = Vec::new();
     for p in 1..=total {
-        let positioned = doc
-            .get_pages()
+        let positioned = page_map
             .get(&p)
             .map(|id| crate::layout::extract_page_text(&doc, *id))
             .unwrap_or_default();

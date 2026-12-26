@@ -38,6 +38,10 @@ pub struct PrintJobOptions {
     pub page_subset: Option<String>,
     #[serde(default)]
     pub reverse_order: bool,
+    #[serde(default)]
+    pub crop_rect: Option<pdf_core::NormalizedRect>,
+    #[serde(default)]
+    pub extra_rotation: i32,
 }
 
 #[cfg(target_os = "windows")]
@@ -349,6 +353,8 @@ fn print_pdf_blocking(opts: PrintJobOptions) -> Result<u32, String> {
     let copies = opts.copies.clamp(1, 99);
     #[cfg(target_os = "windows")]
     let dpi = opts.dpi.unwrap_or(200).clamp(150, 300);
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    let _ = opts.dpi;
     let orientation = match opts.orientation.trim().to_ascii_lowercase().as_str() {
         "portrait" => "portrait",
         "landscape" => "landscape",
@@ -383,12 +389,28 @@ fn print_pdf_blocking(opts: PrintJobOptions) -> Result<u32, String> {
         std::fs::create_dir_all(&tmp_dir).map_err(|e| e.to_string())?;
 
         let result = (|| -> Result<u32, String> {
+            let (render_pdf, render_pages): (PathBuf, Vec<u32>) = if let Some(rect) = opts.crop_rect
+            {
+                let cropped_path = tmp_dir.join("cropped_view.pdf");
+                pdf_core::crop_page_to_rect(
+                    &pdf_path,
+                    selected_pages[0],
+                    rect,
+                    opts.extra_rotation,
+                    &cropped_path,
+                )
+                .map_err(|e| e.to_string())?;
+                (cropped_path, vec![1])
+            } else {
+                (pdf_path.clone(), selected_pages.clone())
+            };
+
             let rendered_paths = export_pages_to_images(
-                &pdf_path,
+                &render_pdf,
                 &tmp_dir,
                 ImageExportFormat::Png,
                 dpi as f32,
-                Some(&selected_pages),
+                Some(&render_pages),
             )
             .map_err(|e| e.to_string())?;
 
@@ -440,7 +462,7 @@ fn print_pdf_blocking(opts: PrintJobOptions) -> Result<u32, String> {
                 });
             }
 
-            Ok(selected_pages.len() as u32)
+            Ok(render_pages.len() as u32)
         })();
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
@@ -449,14 +471,29 @@ fn print_pdf_blocking(opts: PrintJobOptions) -> Result<u32, String> {
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
-        let full_range = selected_pages.len() == meta.page_count as usize
+        let full_range = opts.crop_rect.is_none()
+            && selected_pages.len() == meta.page_count as usize
             && selected_pages
                 .iter()
                 .enumerate()
                 .all(|(i, &p)| p == (i as u32) + 1);
         let mut temp_pdf: Option<PathBuf> = None;
-        let target_path = if full_range {
-            pdf_path.clone()
+        let (target_path, printed_count) = if let Some(rect) = opts.crop_rect {
+            let seq = PRINT_JOB_SEQ.fetch_add(1, Ordering::Relaxed);
+            let out_pdf = std::env::temp_dir()
+                .join(format!("paperbat-print-{}-{seq}.pdf", std::process::id()));
+            pdf_core::crop_page_to_rect(
+                &pdf_path,
+                selected_pages[0],
+                rect,
+                opts.extra_rotation,
+                &out_pdf,
+            )
+            .map_err(|e| e.to_string())?;
+            temp_pdf = Some(out_pdf.clone());
+            (out_pdf, 1u32)
+        } else if full_range {
+            (pdf_path.clone(), selected_pages.len() as u32)
         } else {
             let seq = PRINT_JOB_SEQ.fetch_add(1, Ordering::Relaxed);
             let out_pdf = std::env::temp_dir()
@@ -468,7 +505,7 @@ fn print_pdf_blocking(opts: PrintJobOptions) -> Result<u32, String> {
                 .join(",");
             pdf_core::split_pdf(&pdf_path, &spec, &out_pdf).map_err(|e| e.to_string())?;
             temp_pdf = Some(out_pdf.clone());
-            out_pdf
+            (out_pdf, selected_pages.len() as u32)
         };
 
         let mut cmd = std::process::Command::new("lp");
@@ -518,7 +555,7 @@ fn print_pdf_blocking(opts: PrintJobOptions) -> Result<u32, String> {
                 msg
             });
         }
-        Ok(selected_pages.len() as u32)
+        Ok(printed_count)
     }
 
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -526,7 +563,9 @@ fn print_pdf_blocking(opts: PrintJobOptions) -> Result<u32, String> {
         let _ = (
             selected_pages,
             copies,
-            dpi,
+            opts.dpi,
+            opts.crop_rect,
+            opts.extra_rotation,
             orientation,
             scale_mode,
             scale_percent,

@@ -5,6 +5,7 @@ mod components;
 mod i18n;
 mod icons;
 mod tauri_api;
+mod tool_registry;
 mod types;
 
 fn main() {

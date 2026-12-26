@@ -40,8 +40,9 @@ const UNDO: Shortcut = item("menu-undo", "Undo", "Cmd+Z", "z", false);
 const REDO: Shortcut = item("menu-redo", "Redo", "Cmd+Shift+Z", "z", true);
 const FIND: Shortcut = item("menu-find", "Find…", "Cmd+F", "f", false);
 const PALETTE: Shortcut = item("menu-palette", "Command Palette…", "Cmd+K", "k", false);
-const SHORTCUTS: [&Shortcut; 9] = [
-    &OPEN, &CLOSE, &SAVE, &SAVE_AS, &PRINT, &UNDO, &REDO, &FIND, &PALETTE,
+const SETTINGS: Shortcut = item("menu-settings", "Settings…", "Cmd+,", ",", false);
+const SHORTCUTS: [&Shortcut; 10] = [
+    &OPEN, &CLOSE, &SAVE, &SAVE_AS, &PRINT, &UNDO, &REDO, &FIND, &PALETTE, &SETTINGS,
 ];
 
 #[derive(Clone, Serialize)]
@@ -65,6 +66,8 @@ pub fn install_menu(app: &AppHandle) -> tauri::Result<()> {
         true,
         &[
             &PredefinedMenuItem::about(app, None, Some(about))?,
+            &separator()?,
+            &entry(&SETTINGS)?,
             &separator()?,
             &PredefinedMenuItem::services(app, None)?,
             &separator()?,

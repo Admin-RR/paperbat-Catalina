@@ -2,11 +2,16 @@ use crate::components::all_tools_view::AllToolsView;
 use crate::components::document_studio::DocumentStudio;
 use crate::components::home_view::HomeView;
 use crate::components::pdf_spaces_view::PdfSpacesView;
+use crate::components::settings_modal::SettingsModal;
 use crate::i18n::{CUSTOM_CODE, I18n};
 use crate::icons::*;
 use crate::tauri_api::{
-    self, format_bytes, listen_tauri_event, now_hhmm, set_document_theme, storage_get,
-    storage_remove, storage_set,
+    self, DesktopSettings, format_bytes, listen_tauri_event, now_hhmm, set_document_theme,
+    storage_get, storage_remove, storage_set,
+};
+use crate::tool_registry::{
+    HomePrefs, default_pinned_vec, load_home_prefs, load_pinned_tools, save_home_prefs,
+    save_pinned_tools,
 };
 use crate::types::{OpenTab, RecentFileEntry, SavedSessionTab, StatusKind, StatusMsg};
 use leptos::prelude::*;
@@ -46,10 +51,45 @@ fn load_recents() -> Vec<RecentFileEntry> {
         .unwrap_or_default()
 }
 
+fn system_prefers_dark() -> bool {
+    let Some(win) = web_sys::window() else {
+        return true;
+    };
+    let Ok(match_media) = js_sys::Reflect::get(&win, &JsValue::from_str("matchMedia")) else {
+        return true;
+    };
+    let Ok(func) = match_media.dyn_into::<js_sys::Function>() else {
+        return true;
+    };
+    let Ok(mql) = func.call1(&win, &JsValue::from_str("(prefers-color-scheme: dark)")) else {
+        return true;
+    };
+    js_sys::Reflect::get(&mql, &JsValue::from_str("matches"))
+        .ok()
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true)
+}
+
+fn resolve_effective_theme(mode: &str) -> &'static str {
+    match mode {
+        "light" => "light",
+        "dark" => "dark",
+        _ => {
+            if system_prefers_dark() {
+                "dark"
+            } else {
+                "light"
+            }
+        }
+    }
+}
+
 fn load_theme() -> String {
     match storage_get(THEME_STORAGE_KEY).as_deref() {
         Some("light") => "light".to_string(),
-        _ => "dark".to_string(),
+        Some("dark") => "dark".to_string(),
+        Some("system") => "system".to_string(),
+        _ => "system".to_string(),
     }
 }
 
@@ -348,6 +388,15 @@ const PALETTE_ITEMS: &[PaletteItem] = &[
         badge_key: "palette.badge.ui",
         badge: "UI",
     },
+    PaletteItem {
+        id: "settings",
+        title_key: "palette.settings.title",
+        title: "Open Settings (Ctrl+,)",
+        sub_key: "palette.settings.sub",
+        subtitle: "System tray, theme, Home screen, viewer, and privacy",
+        badge_key: "palette.badge.ui",
+        badge: "UI",
+    },
 ];
 
 fn copy_str_clipboard(text: &str) {
@@ -373,6 +422,11 @@ pub fn App() -> impl IntoView {
     let (active_tab_id, set_active_tab_id) = signal::<String>("home".to_string());
     let (recent_files, set_recent_files) = signal::<Vec<RecentFileEntry>>(load_recents());
     let (theme, set_theme) = signal::<String>(load_theme());
+    let (desktop_settings, set_desktop_settings) = signal(DesktopSettings::default());
+    let (home_prefs, set_home_prefs) = signal(load_home_prefs());
+    let (pinned_tools, set_pinned_tools) = signal(load_pinned_tools());
+    let (settings_open, set_settings_open) = signal(false);
+    let (quit_confirm_open, set_quit_confirm_open) = signal(false);
     let (menu_open, set_menu_open) = signal(false);
     let (shortcuts_open, set_shortcuts_open) = signal(false);
     let (palette_open, set_palette_open) = signal(false);
@@ -405,11 +459,28 @@ pub fn App() -> impl IntoView {
         set_status.set(StatusMsg { kind, text });
     });
 
-    // Apply theme to <html data-theme="...">
+    // Apply theme mode (dark / light / system) to <html data-theme="...">
     Effect::new(move |_| {
-        let t = theme.get();
-        set_document_theme(&t);
-        storage_set(THEME_STORAGE_KEY, &t);
+        let mode = theme.get();
+        let eff = resolve_effective_theme(&mode);
+        set_document_theme(eff);
+        storage_set(THEME_STORAGE_KEY, &mode);
+    });
+
+    // Sync unsaved state to native shell so window close warns instead of losing edits.
+    Effect::new(move |_| {
+        let dirty = tabs.with(|list| list.iter().any(|t| t.dirty));
+        wasm_bindgen_futures::spawn_local(async move {
+            tauri_api::set_unsaved_state(dirty).await;
+        });
+    });
+
+    // Persist Home preferences and pinned tools
+    Effect::new(move |_| {
+        save_home_prefs(&home_prefs.get());
+    });
+    Effect::new(move |_| {
+        save_pinned_tools(&pinned_tools.get());
     });
 
     // Persist recents
@@ -1068,6 +1139,55 @@ pub fn App() -> impl IntoView {
         });
     };
 
+    let toggle_pin_cb = Callback::new(move |id: String| {
+        set_pinned_tools.update(|list| {
+            if let Some(pos) = list.iter().position(|x| x == &id) {
+                list.remove(pos);
+            } else {
+                list.push(id);
+            }
+        });
+    });
+
+    let save_desktop_settings_cb = Callback::new(move |next: DesktopSettings| {
+        set_desktop_settings.set(next.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            match tauri_api::save_desktop_settings(&next).await {
+                Ok(saved) => {
+                    let _ = set_desktop_settings.try_set(saved);
+                }
+                Err(err) => {
+                    let _ = set_status.try_set(StatusMsg {
+                        kind: StatusKind::Err,
+                        text: err,
+                    });
+                }
+            }
+        });
+    });
+
+    let save_all_and_quit = move || {
+        let dirty_tabs: Vec<(String, String, String)> = tabs.with_untracked(|list| {
+            list.iter()
+                .filter(|t| t.dirty)
+                .map(|t| (t.id.clone(), t.meta.file_path.clone(), t.original_path.clone()))
+                .collect()
+        });
+        wasm_bindgen_futures::spawn_local(async move {
+            for (_id, working, orig) in dirty_tabs {
+                if let Err(err) = tauri_api::copy_file(&working, &orig).await {
+                    set_quit_confirm_open.try_set(false);
+                    set_status.try_set(StatusMsg {
+                        kind: StatusKind::Err,
+                        text: err,
+                    });
+                    return;
+                }
+            }
+            let _ = tauri_api::quit_app().await;
+        });
+    };
+
     Effect::new(move |_| {
         wasm_bindgen_futures::spawn_local(async move {
             tauri_api::listen_tauri_event_ready("open-file", move |payload| {
@@ -1089,7 +1209,26 @@ pub fn App() -> impl IntoView {
             Some("combine_pdfs") => combine_files_cb.run(()),
             Some("images_to_pdf") => images_to_pdf_cb.run(()),
             Some("scan_to_pdf") => scan_to_pdf_cb.run(()),
+            Some("settings") => {
+                let _ = set_settings_open.try_set(true);
+            }
             _ => {}
+        });
+
+        listen_tauri_event("desktop-settings-changed", move |payload| {
+            if let Ok(s) = serde_json::from_value::<DesktopSettings>(payload) {
+                set_desktop_settings.try_set(s);
+            }
+        });
+
+        listen_tauri_event("confirm-quit-unsaved", move |_| {
+            set_quit_confirm_open.try_set(true);
+        });
+
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Ok(s) = tauri_api::get_desktop_settings().await {
+                set_desktop_settings.try_set(s);
+            }
         });
 
         // macOS menu bar: replay the shortcut so every existing handler sees it.
@@ -1203,7 +1342,20 @@ pub fn App() -> impl IntoView {
                             return;
                         }
                     }
+                    if ctrl && key == "," {
+                        e.prevent_default();
+                        set_settings_open.update(|v| *v = !*v);
+                        return;
+                    }
                     if key == "Escape" {
+                        if quit_confirm_open.get_untracked() {
+                            set_quit_confirm_open.set(false);
+                            return;
+                        }
+                        if settings_open.get_untracked() {
+                            set_settings_open.set(false);
+                            return;
+                        }
                         if browser_guide_open.get_untracked() {
                             set_browser_guide_open.set(false);
                             return;
@@ -1409,8 +1561,10 @@ pub fn App() -> impl IntoView {
                 }
             }
             "check_updates" => run_update_check.run(()),
+            "settings" => set_settings_open.set(true),
             "theme" => set_theme.update(|t| {
-                *t = if t == "dark" {
+                let eff = resolve_effective_theme(t);
+                *t = if eff == "dark" {
                     "light".to_string()
                 } else {
                     "dark".to_string()
@@ -1458,6 +1612,10 @@ pub fn App() -> impl IntoView {
                             <span>{move || i18n.t("nav.menu", "Menu")}</span>
                         </button>
                         <Show when=move || menu_open.get()>
+                            <div
+                                class="dropdown-clickaway"
+                                on:click=move |_| set_menu_open.set(false)
+                            />
                             <div class="dropdown-menu">
                                 <button type="button" on:click=move |_| { set_menu_open.set(false); open_file_dialog.run(()); }>
                                     {move || i18n.t("menu.open_pdf", "Open PDF… (Ctrl+O)")}
@@ -1497,6 +1655,12 @@ pub fn App() -> impl IntoView {
                                     set_default_app_cb.run(());
                                 }>
                                     {move || i18n.t("menu.default_app", "Set as Default PDF App")}
+                                </button>
+                                <button type="button" on:click=move |_| {
+                                    set_menu_open.set(false);
+                                    set_settings_open.set(true);
+                                }>
+                                    {move || i18n.t("menu.settings", "Settings… (Ctrl+,)")}
                                 </button>
                                 <div class="dropdown-divider" />
                                 <button type="button" style="color:var(--danger)" on:click=move |_| {
@@ -1687,12 +1851,23 @@ pub fn App() -> impl IntoView {
                     <button
                         type="button"
                         class="rail-btn"
+                        title=move || i18n.t("menu.settings", "Settings… (Ctrl+,)")
+                        aria-label=move || i18n.t("settings.title", "Settings")
+                        on:click=move |_| set_settings_open.set(true)
+                    >
+                        {svg_icon(IC_SETTINGS, 15, "currentColor")}
+                    </button>
+
+                    <button
+                        type="button"
+                        class="rail-btn"
                         title=move || i18n.t("nav.toggle_theme", "Toggle Dark / Light theme")
                         on:click=move |_| set_theme.update(|t| {
-                            *t = if t == "dark" { "light".to_string() } else { "dark".to_string() };
+                            let eff = resolve_effective_theme(t);
+                            *t = if eff == "dark" { "light".to_string() } else { "dark".to_string() };
                         })
                     >
-                        {move || if theme.get() == "dark" {
+                        {move || if resolve_effective_theme(&theme.get()) == "dark" {
                             svg_icon(IC_SUN, 15, "currentColor")
                         } else {
                             svg_icon(IC_MOON, 15, "currentColor")
@@ -1701,8 +1876,8 @@ pub fn App() -> impl IntoView {
                 </div>
             </header>
 
-            // Crash Recovery Banner (if a prior unsaved session exists)
-            <Show when=move || !recoverable_session.get().is_empty() && tabs.get().is_empty()>
+            // Crash Recovery Banner (if a prior unsaved session exists and recovery is enabled)
+            <Show when=move || home_prefs.get().restore_session && !recoverable_session.get().is_empty() && tabs.get().is_empty()>
                 <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;background:rgba(59,130,246,0.14);border-bottom:1px solid rgba(59,130,246,0.35);font-size:13px">
                     <span>
                         {move || i18n.tf(
@@ -1747,10 +1922,17 @@ pub fn App() -> impl IntoView {
                             recent_files=recent_files
                             recent_thumbs=recent_thumbs
                             is_default_pdf_app=is_default_pdf_app
+                            pinned_tools=pinned_tools
+                            home_prefs=home_prefs
                             on_open_file=open_file_dialog
                             on_open_path=open_path_cb
                             on_open_spaces=Callback::new(move |_| set_active_tab_id.set("spaces".to_string()))
                             on_open_all_tools=Callback::new(move |_| set_active_tab_id.set("all_tools".to_string()))
+                            on_open_settings=Callback::new(move |_| set_settings_open.set(true))
+                            on_toggle_pin=toggle_pin_cb
+                            on_set_pinned_tools=Callback::new(move |next: Vec<String>| set_pinned_tools.set(next))
+                            on_update_home_prefs=Callback::new(move |next: HomePrefs| set_home_prefs.set(next))
+                            on_select_tool=select_tool_from_dir
                             on_toggle_star=toggle_star_cb
                             on_remove_recent=remove_recent_cb
                             on_clear_recent=clear_recents_cb
@@ -1767,6 +1949,8 @@ pub fn App() -> impl IntoView {
                     ActiveView::AllTools => view! {
                         <AllToolsView
                             active_doc_name=active_doc_name
+                            pinned_tools=pinned_tools
+                            on_toggle_pin=toggle_pin_cb
                             on_select_tool=select_tool_from_dir
                             on_back=Callback::new(move |_| set_active_tab_id.set("home".to_string()))
                         />
@@ -1948,6 +2132,80 @@ pub fn App() -> impl IntoView {
                             <div><kbd>"T"</kbd>" / "<kbd>"U"</kbd>" / "<kbd>"S"</kbd>" / "<kbd>"D"</kbd>" "{move || i18n.t("shortcuts.annotate", "Annotate")}</div>
                             <div><kbd>"F4"</kbd>" / "<kbd>"F8"</kbd>" "{move || i18n.t("shortcuts.sidebars", "Toggle Sidebars")}</div>
                             <div><kbd>{crate::i18n::shortcut("Ctrl+W")}</kbd>" / "<kbd>"?"</kbd>" "{move || i18n.t("shortcuts.close_help", "Close Tab / Help")}</div>
+                        </div>
+                    </div>
+                </div>
+            </Show>
+
+            // Settings Modal
+            <Show when=move || settings_open.get()>
+                <SettingsModal
+                    desktop_settings=desktop_settings
+                    home_prefs=home_prefs
+                    theme_mode=theme
+                    auto_check_updates=auto_check_updates
+                    is_default_pdf_app=is_default_pdf_app
+                    on_save_desktop_settings=save_desktop_settings_cb
+                    on_update_home_prefs=Callback::new(move |next: HomePrefs| set_home_prefs.set(next))
+                    on_set_theme_mode=Callback::new(move |mode: String| set_theme.set(mode))
+                    on_set_auto_update=Callback::new(move |checked: bool| {
+                        set_auto_check_updates.set(checked);
+                        storage_set(AUTO_UPDATE_KEY, if checked { "true" } else { "false" });
+                    })
+                    on_check_updates=run_update_check
+                    on_set_default_app=set_default_app_cb
+                    on_open_browser_guide=open_browser_guide_cb
+                    on_load_lang_file=Callback::new(move |_| {
+                        if let Some(el) = locale_input_ref.get_untracked() {
+                            el.set_value("");
+                            el.click();
+                        }
+                    })
+                    on_reset_home=Callback::new(move |_| {
+                        set_home_prefs.set(HomePrefs::default());
+                        set_pinned_tools.set(default_pinned_vec());
+                    })
+                    on_clear_recent=clear_recents_cb
+                    on_close=Callback::new(move |_| set_settings_open.set(false))
+                />
+            </Show>
+
+            // Unsaved Changes on Window Close / Quit Modal
+            <Show when=move || quit_confirm_open.get()>
+                <div class="modal-backdrop" on:click=move |_| set_quit_confirm_open.set(false)>
+                    <div class="modal" style="max-width:440px;width:92%" on:click=move |e| e.stop_propagation()>
+                        <div class="modal-header">
+                            <h3>{move || i18n.t("dialog.unsaved.title", "Unsaved Changes")}</h3>
+                            <button type="button" class="mini-btn" on:click=move |_| set_quit_confirm_open.set(false)>
+                                {svg_icon(IC_X, 15, "currentColor")}
+                            </button>
+                        </div>
+                        <p style="font-size:13px;color:var(--text-muted);line-height:1.45">
+                            {move || i18n.t("dialog.quit_unsaved.body", "You have unsaved edits in open documents. Save all before quitting?")}
+                        </p>
+                        <div class="modal-actions">
+                            <button type="button" class="btn" on:click=move |_| set_quit_confirm_open.set(false)>
+                                {move || i18n.t("common.cancel", "Cancel")}
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-danger"
+                                on:click=move |_| {
+                                    set_quit_confirm_open.set(false);
+                                    wasm_bindgen_futures::spawn_local(async {
+                                        let _ = tauri_api::quit_app().await;
+                                    });
+                                }
+                            >
+                                {move || i18n.t("dialog.quit_unsaved.discard", "Discard & Quit")}
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-primary"
+                                on:click=move |_| save_all_and_quit()
+                            >
+                                {move || i18n.t("dialog.quit_unsaved.save_quit", "Save All & Quit")}
+                            </button>
                         </div>
                     </div>
                 </div>

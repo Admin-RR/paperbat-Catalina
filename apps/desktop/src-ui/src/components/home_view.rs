@@ -1,6 +1,9 @@
 use crate::i18n::use_i18n;
 use crate::icons::*;
 use crate::tauri_api::{self, format_bytes};
+use crate::tool_registry::{
+    ALL_TOOLS_CATEGORIES, HomePrefs, default_pinned_vec, find_tool, is_default_pinned,
+};
 use crate::types::RecentFileEntry;
 use leptos::prelude::*;
 use std::collections::HashMap;
@@ -309,10 +312,17 @@ pub fn HomeView(
     recent_files: ReadSignal<Vec<RecentFileEntry>>,
     recent_thumbs: ReadSignal<HashMap<String, String>>,
     is_default_pdf_app: ReadSignal<bool>,
+    pinned_tools: ReadSignal<Vec<String>>,
+    home_prefs: ReadSignal<HomePrefs>,
     on_open_file: Callback<()>,
     on_open_path: Callback<String>,
     on_open_spaces: Callback<()>,
     on_open_all_tools: Callback<()>,
+    on_open_settings: Callback<()>,
+    on_toggle_pin: Callback<String>,
+    on_set_pinned_tools: Callback<Vec<String>>,
+    on_update_home_prefs: Callback<HomePrefs>,
+    on_select_tool: Callback<String>,
     on_toggle_star: Callback<String>,
     on_remove_recent: Callback<String>,
     on_clear_recent: Callback<()>,
@@ -328,8 +338,23 @@ pub fn HomeView(
     let i18n = use_i18n();
     let (nav, set_nav) = signal(HomeNav::Recent);
     let (search, set_search) = signal(String::new());
-    let (view_mode, set_view_mode) = signal(ViewMode::List);
+    let init_view = if home_prefs.get_untracked().recent_view == "grid" {
+        ViewMode::Grid
+    } else {
+        ViewMode::List
+    };
+    let (view_mode, set_view_mode) = signal(init_view);
     let (tpl_cat, set_tpl_cat) = signal("all");
+    let (customize_open, set_customize_open) = signal(false);
+    let (pin_search, set_pin_search) = signal(String::new());
+    Effect::new(move |_| {
+        let mode = if home_prefs.get().recent_view == "grid" {
+            ViewMode::Grid
+        } else {
+            ViewMode::List
+        };
+        set_view_mode.set(mode);
+    });
 
     let init_sidebar_w = tauri_api::storage_get("paperbat.home.sidebar_w")
         .and_then(|s| s.parse::<f32>().ok())
@@ -431,6 +456,15 @@ pub fn HomeView(
                         <span>{move || i18n.t("nav.all_tools", "All tools")}</span>
                         <span class="nav-item-badge">"37"</span>
                     </button>
+
+                    <button
+                        type="button"
+                        class="nav-item"
+                        on:click=move |_| on_open_settings.run(())
+                    >
+                        {svg_icon(IC_SETTINGS, 15, "currentColor")}
+                        <span>{move || i18n.t("settings.title", "Settings")}</span>
+                    </button>
                 </div>
 
                 <div class="nav-section-title">{move || i18n.t("home.files_section", "Files")}</div>
@@ -531,6 +565,7 @@ pub fn HomeView(
 
             <main class="home-main">
                 <div class="home-inner">
+                <Show when=move || home_prefs.get().show_hero>
                 <section class="hero-banner">
                     <h1 class="hero-title">{move || i18n.t("home.hero", "What would you like to work on today?")}</h1>
 
@@ -619,91 +654,95 @@ pub fn HomeView(
                         </div>
                     </div>
                 </section>
+                </Show>
 
                 <div class="home-grid">
+                    <Show when=move || home_prefs.get().show_tools || home_prefs.get().show_templates>
                     <div class="home-left-col">
+                        <Show when=move || home_prefs.get().show_tools>
                         <section class="home-panel">
                             <div class="home-panel-header">
-                                <h2>{move || i18n.t("home.suggested_tools", "Suggested tools")}</h2>
-                                <button
-                                    type="button"
-                                    class="btn btn-sm"
-                                    on:click=move |_| on_open_all_tools.run(())
-                                >
-                                    <span>{move || i18n.t("nav.all_tools", "All tools")}</span>
-                                    {svg_icon(IC_ARROW_RIGHT, 13, "currentColor")}
-                                </button>
+                                <h2>
+                                    {move || {
+                                        if pinned_tools.with(|list| is_default_pinned(list)) {
+                                            i18n.t("home.suggested_tools", "Suggested tools")
+                                        } else {
+                                            i18n.t("home.pinned_tools", "Pinned tools")
+                                        }
+                                    }}
+                                </h2>
+                                <div style="display:flex;align-items:center;gap:6px">
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm"
+                                        on:click=move |_| {
+                                            set_pin_search.set(String::new());
+                                            set_customize_open.set(true);
+                                        }
+                                    >
+                                        {svg_icon(IC_PIN, 12, "currentColor")}
+                                        <span>{move || i18n.t("home.customize", "Customize")}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm"
+                                        on:click=move |_| on_open_all_tools.run(())
+                                    >
+                                        <span>{move || i18n.t("nav.all_tools", "All tools")}</span>
+                                        {svg_icon(IC_ARROW_RIGHT, 13, "currentColor")}
+                                    </button>
+                                </div>
                             </div>
 
-                            <div class="suggested-grid">
-                                <button
-                                    type="button"
-                                    class="suggested-tile"
-                                    on:click=move |_| on_combine_files.run(())
-                                >
-                                    <div class="tile-icon" style="color:#fb7185">
-                                        {svg_icon(IC_LAYERS, 20, "currentColor")}
-                                    </div>
-                                    <span>{move || i18n.t("home.tile_combine", "Combine files")}</span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    class="suggested-tile"
-                                    on:click=move |_| on_quick_action.run("compress".to_string())
-                                >
-                                    <div class="tile-icon" style="color:#f97316">
-                                        {svg_icon(IC_COMPRESS, 20, "currentColor")}
-                                    </div>
-                                    <span>{move || i18n.t("home.tile_compress", "Compress a PDF")}</span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    class="suggested-tile"
-                                    on:click=move |_| on_quick_action.run("export".to_string())
-                                >
-                                    <div class="tile-icon" style="color:#f43f5e">
-                                        {svg_icon(IC_EXPORT, 20, "currentColor")}
-                                    </div>
-                                    <span>{move || i18n.t("home.tile_export", "Export PDF")}</span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    class="suggested-tile"
-                                    on:click=move |_| on_quick_action.run("sign".to_string())
-                                >
-                                    <div class="tile-icon" style="color:#a78bfa">
-                                        {svg_icon(IC_PEN, 20, "currentColor")}
-                                    </div>
-                                    <span>{move || i18n.t("home.tile_sign", "Fill & Sign")}</span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    class="suggested-tile"
-                                    on:click=move |_| on_quick_action.run("organize".to_string())
-                                >
-                                    <div class="tile-icon" style="color:#38bdf8">
-                                        {svg_icon(IC_SCISSORS, 20, "currentColor")}
-                                    </div>
-                                    <span>{move || i18n.t("home.tile_organize", "Organize pages")}</span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    class="suggested-tile"
-                                    on:click=move |_| on_quick_action.run("protect".to_string())
-                                >
-                                    <div class="tile-icon" style="color:#4ade80">
-                                        {svg_icon(IC_LOCK, 20, "currentColor")}
-                                    </div>
-                                    <span>{move || i18n.t("home.tile_protect", "Protect PDF")}</span>
-                                </button>
-                            </div>
+                            {move || {
+                                let ids = pinned_tools.get();
+                                if ids.is_empty() {
+                                    view! {
+                                        <div style="padding:14px;text-align:center;font-size:12.5px;color:var(--text-muted)">
+                                            <p style="margin:0 0 8px">{move || i18n.t("home.no_pinned_tools", "No tools pinned yet.")}</p>
+                                            <button type="button" class="btn btn-sm" on:click=move |_| set_customize_open.set(true)>
+                                                {move || i18n.t("home.customize", "Customize")}
+                                            </button>
+                                        </div>
+                                    }.into_any()
+                                } else {
+                                    view! {
+                                        <div class="suggested-grid">
+                                            {ids.into_iter().filter_map(|id| find_tool(&id)).map(|tool| {
+                                                let tid = tool.id;
+                                                let label_key = format!("tools.{}.label", tool.id);
+                                                let fallback = tool.label;
+                                                view! {
+                                                    <button
+                                                        type="button"
+                                                        class="suggested-tile"
+                                                        on:click=move |_| {
+                                                            if tid == "combine" {
+                                                                on_combine_files.run(());
+                                                            } else if tid == "images_to_pdf" {
+                                                                on_images_to_pdf.run(());
+                                                            } else if tid == "scan_to_pdf" {
+                                                                on_scan_to_pdf.run(());
+                                                            } else {
+                                                                on_select_tool.run(tid.to_string());
+                                                            }
+                                                        }
+                                                    >
+                                                        <div class="tile-icon" style=format!("color:{}", tool.color)>
+                                                            {svg_icon(tool.icon, 20, "currentColor")}
+                                                        </div>
+                                                        <span>{move || i18n.t(&label_key, fallback)}</span>
+                                                    </button>
+                                                }
+                                            }).collect_view()}
+                                        </div>
+                                    }.into_any()
+                                }
+                            }}
                         </section>
+                        </Show>
 
+                        <Show when=move || home_prefs.get().show_templates>
                         <section class="home-panel">
                             <div class="home-panel-header">
                                 <h2>{move || i18n.t("home.create_template", "Create from a template")}</h2>
@@ -764,7 +803,9 @@ pub fn HomeView(
                                 }}
                             </div>
                         </section>
+                        </Show>
                     </div>
+                    </Show>
 
                     <section class="home-panel recent-card">
                         <div class="home-panel-header">
@@ -814,7 +855,12 @@ pub fn HomeView(
                                 <button
                                     type="button"
                                     class=move || if view_mode.get() == ViewMode::List { "rail-btn active" } else { "rail-btn" }
-                                    on:click=move |_| set_view_mode.set(ViewMode::List)
+                                    on:click=move |_| {
+                                        set_view_mode.set(ViewMode::List);
+                                        let mut p = home_prefs.get_untracked();
+                                        p.recent_view = "list".to_string();
+                                        on_update_home_prefs.run(p);
+                                    }
                                     title=move || i18n.t("home.list_view", "List view")
                                     aria-label=move || i18n.t("home.list_view", "List view")
                                 >
@@ -823,7 +869,12 @@ pub fn HomeView(
                                 <button
                                     type="button"
                                     class=move || if view_mode.get() == ViewMode::Grid { "rail-btn active" } else { "rail-btn" }
-                                    on:click=move |_| set_view_mode.set(ViewMode::Grid)
+                                    on:click=move |_| {
+                                        set_view_mode.set(ViewMode::Grid);
+                                        let mut p = home_prefs.get_untracked();
+                                        p.recent_view = "grid".to_string();
+                                        on_update_home_prefs.run(p);
+                                    }
                                     title=move || i18n.t("home.grid_view", "Grid view")
                                     aria-label=move || i18n.t("home.grid_view", "Grid view")
                                 >
@@ -1079,6 +1130,7 @@ pub fn HomeView(
                 </div>
 
                 // Acrobat-inspired "For you" cards & Spotlight Banner (100% inline SVG, zero raster bloat)
+                <Show when=move || home_prefs.get().show_for_you>
                 <section class="home-panel" style="margin-top:16px">
                     <div class="home-panel-header">
                         <h2>{move || i18n.t("home.for_you", "For you")}</h2>
@@ -1157,6 +1209,7 @@ pub fn HomeView(
                         </div>
                     </div>
                 </section>
+                </Show>
 
                 <section class="home-spotlight">
                     <div class="home-spotlight-copy">
@@ -1185,6 +1238,213 @@ pub fn HomeView(
                 </section>
                 </div>
             </main>
+
+            <Show when=move || customize_open.get()>
+                <div class="modal-backdrop" on:click=move |_| set_customize_open.set(false)>
+                    <div
+                        class="modal settings-modal"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label=move || i18n.t("home.customize_title", "Customize Home & Pinned Tools")
+                        on:click=move |ev: leptos::ev::MouseEvent| ev.stop_propagation()
+                    >
+                        <div class="modal-header">
+                            <h3 style="margin:0">{move || i18n.t("home.customize_title", "Customize Home & Pinned Tools")}</h3>
+                            <button type="button" class="mini-btn" on:click=move |_| set_customize_open.set(false)>
+                                {svg_icon(IC_X, 16, "currentColor")}
+                            </button>
+                        </div>
+
+                        <div class="settings-checks-grid">
+                            <label class="settings-inline-check">
+                                <input
+                                    type="checkbox"
+                                    prop:checked=move || home_prefs.get().show_hero
+                                    on:change=move |ev| {
+                                        let mut p = home_prefs.get_untracked();
+                                        p.show_hero = event_target_checked(&ev);
+                                        on_update_home_prefs.run(p);
+                                    }
+                                />
+                                <span>{move || i18n.t("settings.home_hero", "Welcome banner")}</span>
+                            </label>
+                            <label class="settings-inline-check">
+                                <input
+                                    type="checkbox"
+                                    prop:checked=move || home_prefs.get().show_tools
+                                    on:change=move |ev| {
+                                        let mut p = home_prefs.get_untracked();
+                                        p.show_tools = event_target_checked(&ev);
+                                        on_update_home_prefs.run(p);
+                                    }
+                                />
+                                <span>{move || i18n.t("settings.home_tools", "Pinned / Suggested tools")}</span>
+                            </label>
+                            <label class="settings-inline-check">
+                                <input
+                                    type="checkbox"
+                                    prop:checked=move || home_prefs.get().show_templates
+                                    on:change=move |ev| {
+                                        let mut p = home_prefs.get_untracked();
+                                        p.show_templates = event_target_checked(&ev);
+                                        on_update_home_prefs.run(p);
+                                    }
+                                />
+                                <span>{move || i18n.t("settings.home_templates", "Templates")}</span>
+                            </label>
+                            <label class="settings-inline-check">
+                                <input
+                                    type="checkbox"
+                                    prop:checked=move || home_prefs.get().show_for_you
+                                    on:change=move |ev| {
+                                        let mut p = home_prefs.get_untracked();
+                                        p.show_for_you = event_target_checked(&ev);
+                                        on_update_home_prefs.run(p);
+                                    }
+                                />
+                                <span>{move || i18n.t("settings.home_for_you", "For you")}</span>
+                            </label>
+                        </div>
+
+                        <div class="all-tools-search" style="margin-top:8px">
+                            {svg_icon(IC_SEARCH, 14, "currentColor")}
+                            <input
+                                type="text"
+                                prop:value=move || pin_search.get()
+                                on:input=move |ev| set_pin_search.set(event_target_value(&ev))
+                                placeholder=move || i18n.t("tools.search_placeholder", "Search tools (e.g. sign, merge, docx, redact, bates)…")
+                            />
+                        </div>
+
+                        <div class="customize-pin-list">
+                            <div style="font-size:11.5px;color:var(--text-muted);font-weight:600;margin-bottom:4px">
+                                {move || i18n.t("home.pinned_order", "Pinned order")}
+                            </div>
+                            {move || {
+                                let ids = pinned_tools.get();
+                                let last_idx = ids.len().saturating_sub(1);
+                                ids.into_iter().enumerate().filter_map(|(idx, id)| {
+                                    find_tool(&id).map(|t| (idx, id, t))
+                                }).map(move |(idx, id, tool)| {
+                                    let is_first = idx == 0;
+                                    let is_last = idx >= last_idx;
+                                    let id_up = id.clone();
+                                    let id_down = id.clone();
+                                    let id_rem = id.clone();
+                                    let lkey = format!("tools.{}.label", tool.id);
+                                    view! {
+                                        <div class="customize-pin-row">
+                                            <span class="customize-pin-name" style=format!("color:{}", tool.color)>
+                                                {svg_icon(tool.icon, 14, "currentColor")}
+                                                <span style="color:var(--text)">{move || i18n.t(&lkey, tool.label)}</span>
+                                            </span>
+                                            <div style="display:flex;gap:4px">
+                                                <button
+                                                    type="button"
+                                                    class="mini-btn"
+                                                    disabled=is_first
+                                                    title=move || i18n.t("home.move_up", "Move up")
+                                                    on:click=move |_| {
+                                                        let mut next = pinned_tools.get_untracked();
+                                                        if let Some(pos) = next.iter().position(|x| x == &id_up)
+                                                            && pos > 0
+                                                        {
+                                                            next.swap(pos, pos - 1);
+                                                            on_set_pinned_tools.run(next);
+                                                        }
+                                                    }
+                                                >
+                                                    {svg_icon(IC_CHEVRON_UP, 13, "currentColor")}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    class="mini-btn"
+                                                    disabled=is_last
+                                                    title=move || i18n.t("home.move_down", "Move down")
+                                                    on:click=move |_| {
+                                                        let mut next = pinned_tools.get_untracked();
+                                                        if let Some(pos) = next.iter().position(|x| x == &id_down)
+                                                            && pos + 1 < next.len()
+                                                        {
+                                                            next.swap(pos, pos + 1);
+                                                            on_set_pinned_tools.run(next);
+                                                        }
+                                                    }
+                                                >
+                                                    {svg_icon(IC_CHEVRON_DOWN, 13, "currentColor")}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    class="mini-btn"
+                                                    title=move || i18n.t("home.unpin_tool", "Unpin from Home")
+                                                    on:click=move |_| on_toggle_pin.run(id_rem.clone())
+                                                >
+                                                    {svg_icon(IC_X, 13, "currentColor")}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    }
+                                }).collect_view()
+                            }}
+
+                            <div style="font-size:11.5px;color:var(--text-muted);font-weight:600;margin:10px 0 4px">
+                                {move || i18n.t("home.all_available_tools", "All tools")}
+                            </div>
+                            {move || {
+                                let q = pin_search.get().trim().to_ascii_lowercase();
+                                let cur = pinned_tools.get();
+                                ALL_TOOLS_CATEGORIES
+                                    .iter()
+                                    .flat_map(|c| c.tools.iter().copied())
+                                    .filter(|t| !cur.iter().any(|x| x == t.id))
+                                    .filter(|t| {
+                                        if q.is_empty() {
+                                            return true;
+                                        }
+                                        let label = i18n.t(&format!("tools.{}.label", t.id), t.label);
+                                        label.to_ascii_lowercase().contains(&q)
+                                            || t.label.to_ascii_lowercase().contains(&q)
+                                            || t.keywords.iter().any(|kw| kw.contains(q.as_str()))
+                                    })
+                                    .map(|tool| {
+                                        let tid = tool.id;
+                                        let lkey = format!("tools.{}.label", tool.id);
+                                        view! {
+                                            <div class="customize-pin-row">
+                                                <span class="customize-pin-name" style=format!("color:{}", tool.color)>
+                                                    {svg_icon(tool.icon, 14, "currentColor")}
+                                                    <span style="color:var(--text)">{move || i18n.t(&lkey, tool.label)}</span>
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-sm"
+                                                    on:click=move |_| on_toggle_pin.run(tid.to_string())
+                                                >
+                                                    {svg_icon(IC_PIN, 12, "currentColor")}
+                                                    <span>{move || i18n.t("home.pin_tool", "Pin to Home")}</span>
+                                                </button>
+                                            </div>
+                                        }
+                                    })
+                                    .collect_view()
+                            }}
+                        </div>
+
+                        <div class="modal-actions" style="justify-content:space-between">
+                            <button
+                                type="button"
+                                class="btn"
+                                on:click=move |_| on_set_pinned_tools.run(default_pinned_vec())
+                            >
+                                {move || i18n.t("home.reset_pinned", "Reset defaults")}
+                            </button>
+                            <button type="button" class="btn btn-primary" on:click=move |_| set_customize_open.set(false)>
+                                {move || i18n.t("common.close", "Close")}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </Show>
         </div>
     }
 }

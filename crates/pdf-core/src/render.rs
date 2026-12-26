@@ -1,9 +1,12 @@
 use crate::{PdfError, Result};
 use hayro::{
     PixmapSettings, RenderCache, RenderSettings, hayro_interpret::InterpreterSettings,
-    hayro_syntax::Pdf, render,
+    hayro_syntax::Pdf, render, vello_cpu::color::palette::css::WHITE,
 };
-use image::{DynamicImage, ImageFormat, RgbaImage};
+use image::{
+    DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat, RgbImage, RgbaImage,
+    codecs::png::{CompressionType, FilterType, PngEncoder},
+};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::io::Cursor;
@@ -26,21 +29,92 @@ pub struct RenderedPage {
     pub png_bytes: Vec<u8>,
 }
 
+const MAX_RENDER_DIM: f32 = 8192.0;
+const MAX_RENDER_PIXELS: f64 = 24_000_000.0;
+
+/// Clamp render scale so page pixel dimensions always fit safely within `1..=8192`
+/// per side and `<= 24M` total pixels, avoiding `u16` truncation and OOM aborts in `hayro`.
+pub(crate) fn safe_render_scale(
+    page_w: f32,
+    page_h: f32,
+    requested_scale: f32,
+    min_scale: f32,
+    max_scale: f32,
+) -> f32 {
+    let w = if page_w.is_finite() {
+        page_w.abs().max(1.0)
+    } else {
+        595.0
+    };
+    let h = if page_h.is_finite() {
+        page_h.abs().max(1.0)
+    } else {
+        842.0
+    };
+    let req = if requested_scale.is_finite() {
+        requested_scale
+    } else {
+        1.0
+    };
+    let mut s = req.clamp(min_scale, max_scale);
+    let max_dim = w.max(h);
+    let min_dim = w.min(h);
+    let cap_dim = MAX_RENDER_DIM / max_dim;
+    let cap_px = (MAX_RENDER_PIXELS / (w as f64 * h as f64)).sqrt() as f32;
+    let cap = cap_dim.min(cap_px).min(u16::MAX as f32 / max_dim);
+    s = s.min(cap);
+    if min_dim * s < 1.0 {
+        let bumped = (1.0 / min_dim).min(cap_dim);
+        if max_dim * bumped <= MAX_RENDER_DIM && (w as f64 * bumped as f64) * (h as f64 * bumped as f64) <= MAX_RENDER_PIXELS {
+            s = bumped;
+        }
+    }
+    s
+}
+
+fn pixmap_to_rgb_image(pixmap: &hayro::vello_cpu::Pixmap) -> Result<RgbImage> {
+    let width = pixmap.width() as u32;
+    let height = pixmap.height() as u32;
+    let raw = pixmap.data_as_u8_slice();
+
+    // Rendered against opaque white paper, so pixels are already composited RGB.
+    let pixel_count = (width as usize).saturating_mul(height as usize);
+    let mut out = Vec::with_capacity(pixel_count.saturating_mul(3));
+    for px in raw.as_chunks::<4>().0 {
+        out.extend_from_slice(&[px[0], px[1], px[2]]);
+    }
+
+    RgbImage::from_raw(width, height, out)
+        .ok_or_else(|| PdfError::Render("Failed to construct RGB buffer from pixmap".into()))
+}
+
+fn encode_fast_rgb_png(rgb: &RgbImage) -> Result<Vec<u8>> {
+    let mut png_bytes = Vec::with_capacity((rgb.width() as usize * rgb.height() as usize) / 4 + 256);
+    let encoder = PngEncoder::new_with_quality(
+        Cursor::new(&mut png_bytes),
+        CompressionType::Fast,
+        FilterType::Sub,
+    );
+    encoder.write_image(
+        rgb.as_raw(),
+        rgb.width(),
+        rgb.height(),
+        ExtendedColorType::Rgb8,
+    )?;
+    Ok(png_bytes)
+}
+
 fn pixmap_to_rgba_image(pixmap: &hayro::vello_cpu::Pixmap) -> Result<RgbaImage> {
     let width = pixmap.width() as u32;
     let height = pixmap.height() as u32;
     let raw = pixmap.data_as_u8_slice();
 
-    // vello_cpu::Pixmap stores premultiplied RGBA8; un-premultiply onto white paper background
     let mut out = Vec::with_capacity(raw.len());
     for px in raw.as_chunks::<4>().0 {
         let a = px[3] as u32;
         if a == 255 {
             out.extend_from_slice(&[px[0], px[1], px[2], 255]);
-        } else if a == 0 {
-            out.extend_from_slice(&[255, 255, 255, 255]);
         } else {
-            // Composite premultiplied pixel over solid white paper: C_out = C_premul + (255 - a)
             let inv = 255 - a;
             let r = (px[0] as u32 + inv).min(255) as u8;
             let g = (px[1] as u32 + inv).min(255) as u8;
@@ -58,9 +132,8 @@ pub(crate) fn parse_pdf(pdf_bytes: Vec<u8>) -> Result<Pdf> {
         .map_err(|e| PdfError::Render(format!("Could not parse PDF for rendering: {e:?}")))
 }
 
-/// Render one page onto white paper. `scale` is relative to 72 DPI and clamped to 0.15..=4.0.
+/// Render one page onto white paper. `scale` is relative to 72 DPI and clamped safely.
 pub(crate) fn render_page_rgba(pdf: &Pdf, page_1based: u32, scale: f32) -> Result<RgbaImage> {
-    let clamped_scale = scale.clamp(0.15, 4.0);
     let pages = pdf.pages();
     let total = pages.len() as u32;
     if page_1based == 0 || page_1based > total {
@@ -71,13 +144,15 @@ pub(crate) fn render_page_rgba(pdf: &Pdf, page_1based: u32, scale: f32) -> Resul
     }
 
     let page = &pages[(page_1based - 1) as usize];
+    let (pw, ph) = page.render_dimensions();
+    let eff_scale = safe_render_scale(pw, ph, scale, 0.15, 4.0);
     let cache = RenderCache::new();
     let interpreter_settings = InterpreterSettings::default();
     let render_settings = RenderSettings::default();
     let pixmap_settings = PixmapSettings {
-        x_scale: clamped_scale,
-        y_scale: clamped_scale,
-        ..Default::default()
+        x_scale: eff_scale,
+        y_scale: eff_scale,
+        bg_color: WHITE,
     };
 
     let pixmap = render(
@@ -95,12 +170,37 @@ pub fn render_page_png_from_bytes(
     page_1based: u32,
     scale: f32,
 ) -> Result<RenderedPage> {
-    let rgba = render_page_rgba(&parse_pdf(pdf_bytes)?, page_1based, scale)?;
-    let width = rgba.width();
-    let height = rgba.height();
-
-    let mut png_bytes = Vec::new();
-    DynamicImage::ImageRgba8(rgba).write_to(&mut Cursor::new(&mut png_bytes), ImageFormat::Png)?;
+    let pdf = parse_pdf(pdf_bytes)?;
+    let pages = pdf.pages();
+    let total = pages.len() as u32;
+    if page_1based == 0 || page_1based > total {
+        return Err(PdfError::PageOutOfRange {
+            page: page_1based,
+            total,
+        });
+    }
+    let page = &pages[(page_1based - 1) as usize];
+    let (pw, ph) = page.render_dimensions();
+    let eff_scale = safe_render_scale(pw, ph, scale, 0.15, 4.0);
+    let cache = RenderCache::new();
+    let interpreter_settings = InterpreterSettings::default();
+    let render_settings = RenderSettings::default();
+    let pixmap_settings = PixmapSettings {
+        x_scale: eff_scale,
+        y_scale: eff_scale,
+        bg_color: WHITE,
+    };
+    let pixmap = render(
+        page,
+        &cache,
+        &interpreter_settings,
+        &render_settings,
+        &pixmap_settings,
+    );
+    let rgb = pixmap_to_rgb_image(&pixmap)?;
+    let width = rgb.width();
+    let height = rgb.height();
+    let png_bytes = encode_fast_rgb_png(&rgb)?;
 
     Ok(RenderedPage {
         page_number: page_1based,
@@ -263,13 +363,15 @@ impl PdfRenderCache {
         }
 
         let page = &pages[(page_1based - 1) as usize];
+        let (pw, ph) = page.render_dimensions();
+        let eff_scale = safe_render_scale(pw, ph, clamped_scale, 0.15, 4.0);
         let cache = RenderCache::new();
         let interpreter_settings = InterpreterSettings::default();
         let render_settings = RenderSettings::default();
         let pixmap_settings = PixmapSettings {
-            x_scale: clamped_scale,
-            y_scale: clamped_scale,
-            ..Default::default()
+            x_scale: eff_scale,
+            y_scale: eff_scale,
+            bg_color: WHITE,
         };
 
         let pixmap = render(
@@ -279,13 +381,10 @@ impl PdfRenderCache {
             &render_settings,
             &pixmap_settings,
         );
-        let rgba = pixmap_to_rgba_image(&pixmap)?;
-        let width = rgba.width();
-        let height = rgba.height();
-
-        let mut png_bytes = Vec::new();
-        DynamicImage::ImageRgba8(rgba)
-            .write_to(&mut Cursor::new(&mut png_bytes), ImageFormat::Png)?;
+        let rgb = pixmap_to_rgb_image(&pixmap)?;
+        let width = rgb.width();
+        let height = rgb.height();
+        let png_bytes = encode_fast_rgb_png(&rgb)?;
 
         let rendered = Arc::new(RenderedPage {
             page_number: page_1based,
@@ -333,7 +432,6 @@ pub fn export_pages_to_images(
         _ => (1..=total).collect(),
     };
 
-    let scale = (dpi / 72.0).clamp(0.5, 5.0);
     let stem = input
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())
@@ -342,15 +440,17 @@ pub fn export_pages_to_images(
     let cache = RenderCache::new();
     let interpreter_settings = InterpreterSettings::default();
     let render_settings = RenderSettings::default();
-    let pixmap_settings = PixmapSettings {
-        x_scale: scale,
-        y_scale: scale,
-        ..Default::default()
-    };
 
     let mut written = Vec::with_capacity(target_pages.len());
     for p in target_pages {
         let page = &all_pages[(p - 1) as usize];
+        let (pw, ph) = page.render_dimensions();
+        let eff_scale = safe_render_scale(pw, ph, dpi / 72.0, 0.5, 5.0);
+        let pixmap_settings = PixmapSettings {
+            x_scale: eff_scale,
+            y_scale: eff_scale,
+            bg_color: WHITE,
+        };
         let pixmap = render(
             page,
             &cache,
@@ -358,8 +458,8 @@ pub fn export_pages_to_images(
             &render_settings,
             &pixmap_settings,
         );
-        let rgba = pixmap_to_rgba_image(&pixmap)?;
-        let dyn_img = DynamicImage::ImageRgba8(rgba);
+        let rgb = pixmap_to_rgb_image(&pixmap)?;
+        let dyn_img = DynamicImage::ImageRgb8(rgb);
 
         let ext = match format {
             ImageExportFormat::Png => "png",
@@ -368,14 +468,39 @@ pub fn export_pages_to_images(
         let out_path = output_dir.join(format!("{stem}_page_{p:03}.{ext}"));
         match format {
             ImageExportFormat::Png => dyn_img.save_with_format(&out_path, ImageFormat::Png)?,
-            ImageExportFormat::Jpeg => {
-                dyn_img
-                    .to_rgb8()
-                    .save_with_format(&out_path, ImageFormat::Jpeg)?;
-            }
+            ImageExportFormat::Jpeg => dyn_img.save_with_format(&out_path, ImageFormat::Jpeg)?,
         }
         written.push(out_path);
     }
 
     Ok(written)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_RENDER_DIM, MAX_RENDER_PIXELS, safe_render_scale};
+
+    #[test]
+    fn safe_render_scale_keeps_dimensions_bounded() {
+        // Normal A4 page stays at requested scale.
+        let s_a4 = safe_render_scale(595.0, 842.0, 1.5, 0.15, 4.0);
+        assert!((s_a4 - 1.5).abs() < 1e-4);
+
+        // 381 km monster page clamps cleanly below MAX_RENDER_DIM and MAX_RENDER_PIXELS.
+        let monster = 1_080_000_000.0_f32;
+        let s_mon = safe_render_scale(monster, monster, 1.5, 0.15, 4.0);
+        let mw = monster * s_mon;
+        let mh = monster * s_mon;
+        assert!(mw <= MAX_RENDER_DIM + 1.0 && mh <= MAX_RENDER_DIM + 1.0);
+        assert!((mw as f64) * (mh as f64) <= MAX_RENDER_PIXELS * 1.01);
+
+        // Extreme aspect ratio does not overflow u16.
+        let s_ext = safe_render_scale(1_000_000.0, 10.0, 2.0, 0.15, 4.0);
+        assert!(1_000_000.0 * s_ext <= MAX_RENDER_DIM + 1.0);
+
+        // Sub-1pt tiny page bumps up safely so it never truncates to 0px.
+        let s_tiny = safe_render_scale(0.2, 0.2, 1.0, 0.15, 4.0);
+        assert!((1.0 * s_tiny) >= 1.0);
+        assert!(s_tiny * 0.2 <= MAX_RENDER_DIM);
+    }
 }

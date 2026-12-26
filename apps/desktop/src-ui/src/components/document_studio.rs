@@ -733,11 +733,17 @@ pub fn DocumentStudio(
     let (pages, set_pages) = signal::<Vec<OrganizeGridItem>>(initial_pages);
     let (dirty_order, set_dirty_order) = signal(false);
     let (active_index, set_active_index) = signal::<usize>(0);
-    let (zoom, set_zoom) = signal::<f32>(1.2);
-    let (visual_zoom, set_visual_zoom) = signal::<f32>(1.2);
+    let init_home_prefs = crate::tool_registry::load_home_prefs();
+    let init_zoom = match init_home_prefs.default_zoom_mode.as_str() {
+        "actual" => 1.0_f32,
+        "fit_page" => 0.95_f32,
+        _ => 1.2_f32,
+    };
+    let (zoom, set_zoom) = signal::<f32>(init_zoom);
+    let (visual_zoom, set_visual_zoom) = signal::<f32>(init_zoom);
     let zoom_debounce_id = StoredValue::new_local(None::<i32>);
     let pinch_start_dist = StoredValue::new_local(None::<f64>);
-    let pinch_start_zoom = StoredValue::new_local(1.2_f32);
+    let pinch_start_zoom = StoredValue::new_local(init_zoom);
     let (rendered_pages, set_rendered_pages) = signal::<HashMap<u32, RenderedPage>>(HashMap::new());
     let (loading_page, set_loading_page) = signal(false);
     let (thumbnails, set_thumbnails) = signal::<HashMap<u32, String>>(HashMap::new());
@@ -799,13 +805,22 @@ pub fn DocumentStudio(
     let (print_orientation, set_print_orientation) = signal("auto".to_string());
     let (print_scale_mode, set_print_scale_mode) = signal("fit".to_string());
     let (print_scale_percent, set_print_scale_percent) = signal::<u32>(100);
-    let (print_margin_mm, set_print_margin_mm) = signal::<u32>(0);
+    let (print_margin_mm, set_print_margin_mm) =
+        signal::<u32>(init_home_prefs.default_print_margin_mm);
     let (print_grayscale, set_print_grayscale) = signal(false);
     let (print_page_subset, set_print_page_subset) = signal("all".to_string());
     let (print_reverse_order, set_print_reverse_order) = signal(false);
     let (print_preview_idx, set_print_preview_idx) = signal::<usize>(0);
     let (print_preview_url, set_print_preview_url) = signal::<Option<String>>(None);
-    let (print_dpi, set_print_dpi) = signal::<u32>(200);
+    let (print_dpi, set_print_dpi) = signal::<u32>(init_home_prefs.default_print_dpi);
+    let (print_current_view_rect, set_print_current_view_rect) = signal(NormalizedRect {
+        x: 0.0,
+        y: 0.0,
+        width: 1.0,
+        height: 1.0,
+    });
+    let (print_current_view_page, set_print_current_view_page) = signal::<u32>(1);
+    let (print_current_view_rot, set_print_current_view_rot) = signal::<i32>(0);
     let (printing_busy, set_printing_busy) = signal(false);
     let (print_sheet_pages, set_print_sheet_pages) = signal::<Vec<String>>(Vec::new());
     let (text_family, set_text_family) = signal("sans".to_string());
@@ -1271,6 +1286,9 @@ pub fn DocumentStudio(
         let total = tab.with(|t| t.meta.page_count).max(1);
         let cur = current_source_page.get().clamp(1, total);
         let scope = print_page_scope.get();
+        if scope == "current_view" {
+            return vec![print_current_view_page.get().clamp(1, total)];
+        }
         let range = print_page_range.get();
         let subset = print_page_subset.get();
         let reverse = print_reverse_order.get();
@@ -1294,6 +1312,7 @@ pub fn DocumentStudio(
         if !print_modal_open.get() {
             return;
         }
+        let scope = print_page_scope.get();
         let targets = print_target_pages.get();
         if targets.is_empty() {
             set_print_preview_url.set(None);
@@ -1304,16 +1323,33 @@ pub fn DocumentStudio(
             set_print_preview_idx.set(idx);
         }
         let target_page = targets[idx];
+        let path = tab.with_untracked(|t| t.meta.file_path.clone());
+        if scope == "current_view" {
+            let rect = print_current_view_rect.get();
+            let rot = print_current_view_rot.get();
+            set_print_preview_url.set(None);
+            wasm_bindgen_futures::spawn_local(async move {
+                if let Ok(r) = tauri_api::render_cropped_page(&path, target_page, &rect, rot, 1.5).await {
+                    let still_wanted = print_modal_open.get_untracked()
+                        && print_page_scope.get_untracked() == "current_view"
+                        && print_current_view_page.get_untracked() == target_page;
+                    if still_wanted {
+                        set_print_preview_url.try_set(Some(r.data_url));
+                    }
+                }
+            });
+            return;
+        }
         if let Some(cached) =
             rendered_pages.with_untracked(|m| m.get(&target_page).map(|r| r.data_url.clone()))
         {
             set_print_preview_url.set(Some(cached));
             return;
         }
-        let path = tab.with_untracked(|t| t.meta.file_path.clone());
         wasm_bindgen_futures::spawn_local(async move {
             if let Ok(r) = tauri_api::render_page(&path, target_page, 1.25).await {
                 let still_wanted = print_modal_open.get_untracked()
+                    && print_page_scope.get_untracked() != "current_view"
                     && print_target_pages.with_untracked(|ts| {
                         let ci = print_preview_idx.get_untracked();
                         ts.get(ci.min(ts.len().saturating_sub(1))).copied() == Some(target_page)
@@ -1327,6 +1363,45 @@ pub fn DocumentStudio(
 
     let open_print_modal = move || {
         let total = pages.with_untracked(Vec::len).max(1);
+        let view_rect = viewer_ref
+            .get_untracked()
+            .zip(active_stage_el(active_index.get_untracked()))
+            .and_then(|(viewer, stage)| {
+                let vr = viewer.get_bounding_client_rect();
+                let sr = stage.get_bounding_client_rect();
+                if sr.width() <= 1.0 || sr.height() <= 1.0 {
+                    return None;
+                }
+                let ix0 = vr.left().max(sr.left());
+                let iy0 = vr.top().max(sr.top());
+                let ix1 = vr.right().min(sr.right());
+                let iy1 = vr.bottom().min(sr.bottom());
+                if ix1 <= ix0 + 2.0 || iy1 <= iy0 + 2.0 {
+                    return None;
+                }
+                let x = ((ix0 - sr.left()) / sr.width()).clamp(0.0, 0.99) as f32;
+                let y = ((iy0 - sr.top()) / sr.height()).clamp(0.0, 0.99) as f32;
+                let w = ((ix1 - ix0) / sr.width()).clamp(0.01, (1.0 - f64::from(x)).max(0.01)) as f32;
+                let h = ((iy1 - iy0) / sr.height()).clamp(0.01, (1.0 - f64::from(y)).max(0.01)) as f32;
+                Some(NormalizedRect {
+                    x,
+                    y,
+                    width: w,
+                    height: h,
+                })
+            })
+            .unwrap_or(NormalizedRect {
+                x: 0.0,
+                y: 0.0,
+                width: 1.0,
+                height: 1.0,
+            });
+        let latest_prefs = crate::tool_registry::load_home_prefs();
+        set_print_dpi.set(latest_prefs.default_print_dpi);
+        set_print_margin_mm.set(latest_prefs.default_print_margin_mm);
+        set_print_current_view_rect.set(view_rect);
+        set_print_current_view_page.set(current_source_page.get_untracked());
+        set_print_current_view_rot.set(current_rotate_delta.get_untracked());
         set_print_page_range.set(if total == 1 {
             "1".to_string()
         } else {
@@ -7575,10 +7650,18 @@ pub fn DocumentStudio(
                                                     .map(|p| (p.width_pt.max(1.0), p.height_pt.max(1.0)))
                                                     .unwrap_or((595.0, 842.0))
                                             });
+                                            let (eff_w, eff_h) = if print_page_scope.get() == "current_view" {
+                                                let rect = print_current_view_rect.get();
+                                                let rot = print_current_view_rot.get();
+                                                let (rw, rh) = if (rot % 180).abs() == 90 { (ph, pw) } else { (pw, ph) };
+                                                ((rw * rect.width).max(1.0), (rh * rect.height).max(1.0))
+                                            } else {
+                                                (pw, ph)
+                                            };
                                             let (ar_w, ar_h) = match orient.as_str() {
                                                 "portrait" => (210.0_f32, 297.0_f32),
                                                 "landscape" => (297.0_f32, 210.0_f32),
-                                                _ => (pw, ph),
+                                                _ => (eff_w, eff_h),
                                             };
                                             let is_land = ar_w > ar_h;
                                             let pad_px = match print_margin_mm.get() {
@@ -7668,6 +7751,31 @@ pub fn DocumentStudio(
                                         {move || i18n.t("print.next_page", "Next")}
                                     </button>
                                 </div>
+                                <Show when=move || print_page_scope.get() == "current_view">
+                                    <div style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:4px">
+                                        {move || {
+                                            let target_page = print_current_view_page.get();
+                                            let rect = print_current_view_rect.get();
+                                            let rot = print_current_view_rot.get();
+                                            let (pw, ph) = tab.with(|t| {
+                                                t.meta
+                                                    .pages
+                                                    .iter()
+                                                    .find(|p| p.page_number == target_page)
+                                                    .map(|p| (p.width_pt.max(1.0), p.height_pt.max(1.0)))
+                                                    .unwrap_or((595.0, 842.0))
+                                            });
+                                            let (rw, rh) = if (rot % 180).abs() == 90 { (ph, pw) } else { (pw, ph) };
+                                            let w_in = (rw * rect.width) / 72.0;
+                                            let h_in = (rh * rect.height) / 72.0;
+                                            i18n.tf(
+                                                "print.current_view_size",
+                                                "Current view area: {w} x {h} in",
+                                                &[("w", &format!("{w_in:.1}")), ("h", &format!("{h_in:.1}"))],
+                                            )
+                                        }}
+                                    </div>
+                                </Show>
                             </div>
 
                             // Right: print layout and queue controls
@@ -7722,6 +7830,7 @@ pub fn DocumentStudio(
                                     >
                                         <option value="all">{move || i18n.t("print.pages_all", "All pages")}</option>
                                         <option value="current">{move || i18n.t("print.pages_current", "Current page")}</option>
+                                        <option value="current_view">{move || i18n.t("print.pages_current_view", "Current view")}</option>
                                         <option value="range">{move || i18n.t("print.pages_range", "Custom range")}</option>
                                     </select>
                                     <Show when=move || print_page_scope.get() == "range">
@@ -7746,6 +7855,7 @@ pub fn DocumentStudio(
                                         id="print-subset-select"
                                         class="select"
                                         style="flex:1;min-width:110px"
+                                        disabled=move || print_page_scope.get() == "current_view"
                                         prop:value=move || print_page_subset.get()
                                         on:change=move |ev| {
                                             set_print_page_subset.set(event_target_value(&ev));
@@ -7759,6 +7869,7 @@ pub fn DocumentStudio(
                                     <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:12px;white-space:nowrap">
                                         <input
                                             type="checkbox"
+                                            disabled=move || print_page_scope.get() == "current_view"
                                             prop:checked=move || print_reverse_order.get()
                                             on:change=move |ev| {
                                                 set_print_reverse_order.set(event_target_checked(&ev));
@@ -7900,13 +8011,31 @@ pub fn DocumentStudio(
                                 disabled=move || printing_busy.get() || print_target_pages.with(Vec::is_empty)
                                 on:click=move |_| {
                                     let path = tab.with_untracked(|t| t.meta.file_path.clone());
+                                    let scope = print_page_scope.get_untracked();
                                     let target_pages = print_target_pages.get_untracked();
+                                    let view_rect = print_current_view_rect.get_untracked();
+                                    let view_rot = print_current_view_rot.get_untracked();
                                     set_printing_busy.set(true);
                                     wasm_bindgen_futures::spawn_local(async move {
                                         let mut urls = Vec::with_capacity(target_pages.len());
-                                        for p in target_pages {
-                                            if let Ok(r) = tauri_api::render_page(&path, p, 2.0).await {
+                                        if scope == "current_view" {
+                                            if let Some(&p) = target_pages.first()
+                                                && let Ok(r) = tauri_api::render_cropped_page(
+                                                    &path,
+                                                    p,
+                                                    &view_rect,
+                                                    view_rot,
+                                                    2.0,
+                                                )
+                                                .await
+                                            {
                                                 urls.push(r.data_url);
+                                            }
+                                        } else {
+                                            for p in target_pages {
+                                                if let Ok(r) = tauri_api::render_page(&path, p, 2.0).await {
+                                                    urls.push(r.data_url);
+                                                }
                                             }
                                         }
                                         set_print_sheet_pages.try_set(urls);
@@ -7958,8 +8087,10 @@ pub fn DocumentStudio(
                                     on:click=move |_| {
                                         let path = tab.with_untracked(|t| t.meta.file_path.clone());
                                         let scope = print_page_scope.get_untracked();
+                                        let is_view = scope == "current_view";
                                         let pages_spec = match scope.as_str() {
                                             "current" => Some(current_source_page.get_untracked().to_string()),
+                                            "current_view" => Some(print_current_view_page.get_untracked().to_string()),
                                             "range" => {
                                                 let s = print_page_range.get_untracked().trim().to_string();
                                                 if s.is_empty() { None } else { Some(s) }
@@ -7980,8 +8111,18 @@ pub fn DocumentStudio(
                                             scale_percent: Some(print_scale_percent.get_untracked()),
                                             margin_mm: Some(print_margin_mm.get_untracked() as f32),
                                             grayscale: print_grayscale.get_untracked(),
-                                            page_subset: Some(print_page_subset.get_untracked()),
-                                            reverse_order: print_reverse_order.get_untracked(),
+                                            page_subset: Some(if is_view {
+                                                "all".to_string()
+                                            } else {
+                                                print_page_subset.get_untracked()
+                                            }),
+                                            reverse_order: !is_view && print_reverse_order.get_untracked(),
+                                            crop_rect: is_view.then(|| print_current_view_rect.get_untracked()),
+                                            extra_rotation: if is_view {
+                                                print_current_view_rot.get_untracked()
+                                            } else {
+                                                0
+                                            },
                                         };
                                         set_printing_busy.set(true);
                                         wasm_bindgen_futures::spawn_local(async move {

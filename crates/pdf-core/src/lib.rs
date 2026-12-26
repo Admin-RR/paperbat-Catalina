@@ -117,8 +117,8 @@ pub use forms_bookmarks::{
     read_image_preview_png,
 };
 pub use inspect::{
-    PageInfo, PdfMetadata, SearchHit, extract_text, inspect_pdf, requires_password, search_text,
-    unlock_pdf,
+    PageInfo, PdfMetadata, SearchHit, extract_text, inspect_pdf, inspect_pdf_unlocked,
+    requires_password, search_text, unlock_pdf,
 };
 pub use ocr::{
     DETECTION_MODEL_FILE, OCRS_MODELS_URL, OcrPageResult, OcrResult, OcrRunOptions, OcrStatus,
@@ -134,8 +134,8 @@ pub use organize::{
 pub use pro_tools::{
     CompareReport, CropMargins, DocumentAnnotation, HeaderFooterConfig, NormPoint, PdfSummary,
     TemplateKind, add_freehand_ink, add_header_footer_bates, add_sticky_note, compare_pdfs,
-    create_template_pdf, crop_pages, delete_annotation, list_annotations, sanitize_metadata,
-    summarize_pdf, update_annotation, update_metadata,
+    create_template_pdf, crop_page_to_rect, crop_pages, delete_annotation, list_annotations,
+    sanitize_metadata, summarize_pdf, update_annotation, update_metadata,
 };
 pub use protect::protect_pdf;
 pub use redact::add_redact_rect;

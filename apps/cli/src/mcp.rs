@@ -629,6 +629,11 @@ fn tool_definitions() -> Value {
     ])
 }
 
+fn to_pretty_json<T: serde::Serialize>(value: &T) -> Result<String, String> {
+    serde_json::to_string_pretty(value)
+        .map_err(|e| format!("Failed to serialize MCP result: {e}"))
+}
+
 fn dispatch_tool(name: &str, args: &Value, policy: &McpSecurityPolicy) -> Result<Value, String> {
     if !policy.is_tool_allowed(name) {
         return Err(format!(
@@ -647,7 +652,7 @@ fn dispatch_tool(name: &str, args: &Value, policy: &McpSecurityPolicy) -> Result
         "pdf_inspect" => {
             let path = policy.check_read_path(&get_str("path")?)?;
             let meta = inspect_pdf(&path).map_err(|e| e.to_string())?;
-            Ok(json!([{ "type": "text", "text": serde_json::to_string_pretty(&meta).unwrap() }]))
+            Ok(json!([{ "type": "text", "text": to_pretty_json(&meta)? }]))
         }
         "pdf_extract_text" => {
             let path = policy.check_read_path(&get_str("path")?)?;
@@ -712,7 +717,7 @@ fn dispatch_tool(name: &str, args: &Value, policy: &McpSecurityPolicy) -> Result
             let output_dir = policy.check_write_dir(&get_str("output_dir")?)?;
             let parts =
                 burst_pdf(&input, pages_per_chunk, &output_dir).map_err(|e| e.to_string())?;
-            Ok(json!([{ "type": "text", "text": serde_json::to_string_pretty(&parts).unwrap() }]))
+            Ok(json!([{ "type": "text", "text": to_pretty_json(&parts)? }]))
         }
         "pdf_compress" => {
             let input = policy.check_read_path(&get_str("input")?)?;
@@ -728,7 +733,7 @@ fn dispatch_tool(name: &str, args: &Value, policy: &McpSecurityPolicy) -> Result
             };
             let report = compress_pdf(&input, CompressOptions::from_preset(preset), &output)
                 .map_err(|e| e.to_string())?;
-            Ok(json!([{ "type": "text", "text": serde_json::to_string_pretty(&report).unwrap() }]))
+            Ok(json!([{ "type": "text", "text": to_pretty_json(&report)? }]))
         }
         "pdf_from_images" => {
             let raw_images = args
@@ -775,17 +780,17 @@ fn dispatch_tool(name: &str, args: &Value, policy: &McpSecurityPolicy) -> Result
         "pdf_preflight" => {
             let path = policy.check_read_path(&get_str("path")?)?;
             let report = preflight_audit(&path).map_err(|e| e.to_string())?;
-            Ok(json!([{ "type": "text", "text": serde_json::to_string_pretty(&report).unwrap() }]))
+            Ok(json!([{ "type": "text", "text": to_pretty_json(&report)? }]))
         }
         "pdf_bookmarks" => {
             let path = policy.check_read_path(&get_str("path")?)?;
             let items = list_bookmarks(&path).map_err(|e| e.to_string())?;
-            Ok(json!([{ "type": "text", "text": serde_json::to_string_pretty(&items).unwrap() }]))
+            Ok(json!([{ "type": "text", "text": to_pretty_json(&items)? }]))
         }
         "pdf_list_forms" => {
             let path = policy.check_read_path(&get_str("path")?)?;
             let fields = list_form_fields(&path).map_err(|e| e.to_string())?;
-            Ok(json!([{ "type": "text", "text": serde_json::to_string_pretty(&fields).unwrap() }]))
+            Ok(json!([{ "type": "text", "text": to_pretty_json(&fields)? }]))
         }
         "pdf_fill_forms" => {
             let input = policy.check_read_path(&get_str("input")?)?;
@@ -895,7 +900,7 @@ fn dispatch_tool(name: &str, args: &Value, policy: &McpSecurityPolicy) -> Result
                 engine,
             )
             .map_err(|e| e.to_string())?;
-            Ok(json!([{ "type": "text", "text": serde_json::to_string_pretty(&res).unwrap() }]))
+            Ok(json!([{ "type": "text", "text": to_pretty_json(&res)? }]))
         }
         "pdf_compare" => {
             let a = policy.check_read_path(&get_str("a")?)?;
@@ -911,7 +916,7 @@ fn dispatch_tool(name: &str, args: &Value, policy: &McpSecurityPolicy) -> Result
                 "removed_lines": report.removed_lines
             });
             Ok(json!([
-                { "type": "text", "text": serde_json::to_string_pretty(&meta).unwrap() },
+                { "type": "text", "text": to_pretty_json(&meta)? },
                 {
                     "type": "image",
                     "data": STANDARD.encode(&report.diff_png_bytes),
@@ -923,7 +928,7 @@ fn dispatch_tool(name: &str, args: &Value, policy: &McpSecurityPolicy) -> Result
             let path = policy.check_read_path(&get_str("path")?)?;
             let max_points = args.get("max_points").and_then(Value::as_u64).unwrap_or(5) as usize;
             let summary = summarize_pdf(&path, max_points).map_err(|e| e.to_string())?;
-            Ok(json!([{ "type": "text", "text": serde_json::to_string_pretty(&summary).unwrap() }]))
+            Ok(json!([{ "type": "text", "text": to_pretty_json(&summary)? }]))
         }
         "pdf_insert_blank" => {
             let input = policy.check_read_path(&get_str("input")?)?;

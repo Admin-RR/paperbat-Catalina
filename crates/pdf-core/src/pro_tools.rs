@@ -800,6 +800,77 @@ pub fn crop_pages(
     Ok(cropped)
 }
 
+/// Extract a single page (with optional uncommitted rotation delta) and crop both
+/// `/CropBox` and `/MediaBox` to `rect` (normalized 0..=1 in displayed top-left space).
+pub fn crop_page_to_rect(
+    input: &Path,
+    page_1based: u32,
+    rect: crate::NormalizedRect,
+    extra_rotation: i32,
+    output: &Path,
+) -> Result<()> {
+    let x = if rect.x.is_finite() {
+        rect.x.clamp(0.0, 0.99)
+    } else {
+        0.0
+    };
+    let y = if rect.y.is_finite() {
+        rect.y.clamp(0.0, 0.99)
+    } else {
+        0.0
+    };
+    let w = if rect.width.is_finite() {
+        rect.width.clamp(0.01, (1.0 - x).max(0.01))
+    } else {
+        (1.0 - x).max(0.01)
+    };
+    let h = if rect.height.is_finite() {
+        rect.height.clamp(0.01, (1.0 - y).max(0.01))
+    } else {
+        (1.0 - y).max(0.01)
+    };
+
+    crate::organize::reorder_and_transform(
+        input,
+        &[crate::PageTransform {
+            source_page: page_1based,
+            rotate_delta: extra_rotation,
+        }],
+        output,
+    )?;
+
+    let mut doc = Document::load(output)?;
+    let page_id = *doc
+        .get_pages()
+        .get(&1)
+        .ok_or(PdfError::PageOutOfRange { page: 1, total: 0 })?;
+
+    let vb = crate::edit_in_place::page_visible_box(&doc, page_id);
+    let rot = crate::edit_in_place::page_rotation(&doc, page_id);
+    let [mut x0, mut y0, mut x1, mut y1] = norm_rect_to_pdf(x, y, w, h, vb, rot);
+    if x0 > x1 {
+        std::mem::swap(&mut x0, &mut x1);
+    }
+    if y0 > y1 {
+        std::mem::swap(&mut y0, &mut y1);
+    }
+    if x1 - x0 < 1.0 {
+        x1 = x0 + 1.0;
+    }
+    if y1 - y0 < 1.0 {
+        y1 = y0 + 1.0;
+    }
+
+    let box_obj = Object::Array(vec![x0.into(), y0.into(), x1.into(), y1.into()]);
+    if let Ok(pd) = doc.get_object_mut(page_id).and_then(Object::as_dict_mut) {
+        pd.set("CropBox", box_obj.clone());
+        pd.set("MediaBox", box_obj);
+    }
+
+    crate::save_doc_atomic(&mut doc, output)?;
+    Ok(())
+}
+
 /// Add running headers, footers, page numbers ("Page N of M"), and sequential Bates numbering.
 pub fn add_header_footer_bates(
     input: &Path,

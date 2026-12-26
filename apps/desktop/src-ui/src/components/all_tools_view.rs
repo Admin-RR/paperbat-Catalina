@@ -1,407 +1,13 @@
 use crate::i18n::use_i18n;
 use crate::icons::*;
+use crate::tool_registry::{ALL_TOOLS_CATEGORIES, ToolDef};
 use leptos::prelude::*;
-
-#[derive(Clone, Copy)]
-struct ToolDef {
-    id: &'static str,
-    label: &'static str,
-    description: &'static str,
-    color: &'static str,
-    keywords: &'static [&'static str],
-    icon: &'static str,
-}
-
-#[derive(Clone, Copy)]
-struct ToolCategory {
-    id: &'static str,
-    title: &'static str,
-    tools: &'static [ToolDef],
-}
-
-const ALL_TOOLS_CATEGORIES: &[ToolCategory] = &[
-    ToolCategory {
-        id: "edit",
-        title: "Edit & Annotate",
-        tools: &[
-            ToolDef {
-                id: "edit",
-                label: "Edit PDF",
-                description: "Edit existing text and images in-place directly on the page.",
-                color: "#38bdf8",
-                keywords: &["edit", "text", "image", "in-place", "replace", "modify"],
-                icon: IC_EDIT,
-            },
-            ToolDef {
-                id: "add_text",
-                label: "Add Text Box",
-                description: "Insert crisp custom text blocks anywhere on any page.",
-                color: "#60a5fa",
-                keywords: &["type", "text", "box", "label", "write"],
-                icon: IC_TYPE,
-            },
-            ToolDef {
-                id: "comment",
-                label: "Sticky Note Comment",
-                description: "Pin review comments and feedback notes to exact coordinates.",
-                color: "#f59e0b",
-                keywords: &["note", "sticky", "comment", "review", "annotation"],
-                icon: IC_COMMENT,
-            },
-            ToolDef {
-                id: "highlight",
-                label: "Highlight",
-                description: "Draw translucent marker highlights over important passages.",
-                color: "#eab308",
-                keywords: &["highlight", "marker", "yellow", "annotate"],
-                icon: IC_HIGHLIGHT,
-            },
-            ToolDef {
-                id: "draw",
-                label: "Freehand Ink Draw",
-                description: "Sketch smooth vector ink annotations with custom colors.",
-                color: "#fb7185",
-                keywords: &["draw", "ink", "pen", "freehand", "sketch"],
-                icon: IC_PEN,
-            },
-            ToolDef {
-                id: "stamp",
-                label: "Add Stamp",
-                description: "Place APPROVED, CONFIDENTIAL, DRAFT, or PAID visual stamps.",
-                color: "#ef4444",
-                keywords: &["stamp", "approved", "confidential", "draft", "paid"],
-                icon: IC_STAMP,
-            },
-            ToolDef {
-                id: "watermark",
-                label: "Add Watermark",
-                description: "Apply tiled or centered diagonal text watermarks across pages.",
-                color: "#22d3ee",
-                keywords: &["watermark", "branding", "diagonal", "opacity"],
-                icon: IC_DROPLET,
-            },
-            ToolDef {
-                id: "insert_image",
-                label: "Insert Image",
-                description: "Embed PNG or JPEG graphics and logos onto any PDF page.",
-                color: "#a78bfa",
-                keywords: &["image", "photo", "logo", "picture", "png", "jpeg"],
-                icon: IC_IMAGE,
-            },
-        ],
-    },
-    ToolCategory {
-        id: "create",
-        title: "Create & Convert",
-        tools: &[
-            ToolDef {
-                id: "export_docx",
-                label: "Export to Word (.docx)",
-                description: "Convert PDF content into an editable Microsoft Word document.",
-                color: "#2563eb",
-                keywords: &["word", "docx", "convert", "export", "document"],
-                icon: IC_FILE,
-            },
-            ToolDef {
-                id: "export_md",
-                label: "Export to Markdown (.md)",
-                description: "Extract structured Markdown text ready for docs and notes.",
-                color: "#10b981",
-                keywords: &["markdown", "md", "notes", "obsidian", "export"],
-                icon: IC_EXPORT,
-            },
-            ToolDef {
-                id: "export_html",
-                label: "Export to HTML",
-                description: "Export clean web-ready HTML with preserved document structure.",
-                color: "#f97316",
-                keywords: &["html", "web", "browser", "export"],
-                icon: IC_GLOBE,
-            },
-            ToolDef {
-                id: "export_images",
-                label: "Export to PNG / JPEG",
-                description: "Render every PDF page as crisp high-DPI PNG or JPEG images.",
-                color: "#f43f5e",
-                keywords: &["png", "jpeg", "jpg", "image", "render", "raster"],
-                icon: IC_IMAGE,
-            },
-            ToolDef {
-                id: "images_to_pdf",
-                label: "Images to PDF",
-                description: "Bundle multiple PNG or JPEG photos into a single clean PDF.",
-                color: "#8b5cf6",
-                keywords: &["create", "images", "photos", "scan", "convert"],
-                icon: IC_UPLOAD,
-            },
-            ToolDef {
-                id: "scan_to_pdf",
-                label: "Create PDF from Scan",
-                description: "Acquire pages from a local Windows WIA or Linux SANE scanner directly into a new PDF.",
-                color: "#06b6d4",
-                keywords: &[
-                    "scan", "scanner", "wia", "sane", "capture", "create", "paper",
-                ],
-                icon: IC_SCANNER,
-            },
-            ToolDef {
-                id: "ocr",
-                label: "Recognize Text (Offline OCR)",
-                description: "Turn scanned PDFs into searchable, selectable documents using Tesseract or native Windows OCR.",
-                color: "#0ea5e9",
-                keywords: &[
-                    "ocr", "scan", "recognize", "searchable", "tesseract", "text", "offline",
-                ],
-                icon: IC_SEARCH,
-            },
-            ToolDef {
-                id: "create_template",
-                label: "Create from Template",
-                description: "Generate Invoice, Resume, Meeting Notes, Event Flyer, Proposal, Letter, Syllabus, or Weekly Planner PDFs.",
-                color: "#ec4899",
-                keywords: &[
-                    "template", "invoice", "resume", "flyer", "meeting", "proposal", "letter",
-                    "syllabus", "planner",
-                ],
-                icon: IC_GRID,
-            },
-        ],
-    },
-    ToolCategory {
-        id: "organize",
-        title: "Organize & Assemble",
-        tools: &[
-            ToolDef {
-                id: "combine",
-                label: "Combine Files (Merge)",
-                description: "Merge two or more PDFs into one unified document.",
-                color: "#fb7185",
-                keywords: &["merge", "combine", "join", "bind", "append"],
-                icon: IC_LAYERS,
-            },
-            ToolDef {
-                id: "organize",
-                label: "Organize Pages Grid",
-                description: "Visually reorder, rotate, duplicate, or delete pages in a grid.",
-                color: "#38bdf8",
-                keywords: &["organize", "reorder", "rotate", "delete", "grid", "pages"],
-                icon: IC_GRID,
-            },
-            ToolDef {
-                id: "split",
-                label: "Split / Extract Pages",
-                description: "Pull specific page ranges out into a new standalone PDF.",
-                color: "#0ea5e9",
-                keywords: &["split", "extract", "range", "separate"],
-                icon: IC_SCISSORS,
-            },
-            ToolDef {
-                id: "burst",
-                label: "Burst Into Chunks",
-                description: "Automatically split a large PDF into equal multi-page chunks.",
-                color: "#14b8a6",
-                keywords: &["burst", "chunk", "batch", "divide"],
-                icon: IC_COPY,
-            },
-            ToolDef {
-                id: "compress",
-                label: "Compress PDF",
-                description: "Reduce file size with fast, lossless, or balanced compression.",
-                color: "#f97316",
-                keywords: &["compress", "shrink", "optimize", "size", "reduce"],
-                icon: IC_COMPRESS,
-            },
-            ToolDef {
-                id: "crop",
-                label: "Crop Pages",
-                description: "Trim excess whitespace and adjust page margins cleanly.",
-                color: "#84cc16",
-                keywords: &["crop", "trim", "margin", "resize"],
-                icon: IC_CROP,
-            },
-            ToolDef {
-                id: "insert_blank",
-                label: "Insert Blank Page",
-                description: "Add a fresh blank sheet after any page in your document.",
-                color: "#6366f1",
-                keywords: &["blank", "insert", "add page", "new page"],
-                icon: IC_PLUS,
-            },
-            ToolDef {
-                id: "insert_from_file",
-                label: "Insert Pages from File",
-                description: "Insert pages from another PDF, Word (.docx), or image after the current page.",
-                color: "#818cf8",
-                keywords: &[
-                    "insert",
-                    "append",
-                    "file",
-                    "pdf",
-                    "docx",
-                    "image",
-                    "add pages",
-                ],
-                icon: IC_FILE_PLUS,
-            },
-            ToolDef {
-                id: "bates",
-                label: "Headers / Footers & Bates",
-                description: "Stamp page numbers, custom headers, footers, or legal Bates IDs.",
-                color: "#a855f7",
-                keywords: &["header", "footer", "bates", "numbering", "legal"],
-                icon: IC_HASH,
-            },
-        ],
-    },
-    ToolCategory {
-        id: "sign_secure",
-        title: "Sign & Secure",
-        tools: &[
-            ToolDef {
-                id: "sign",
-                label: "Fill & Sign",
-                description: "Draw it, type it, or lift it from an image, then place it anywhere.",
-                color: "#a78bfa",
-                keywords: &[
-                    "sign",
-                    "signature",
-                    "draw",
-                    "type",
-                    "autograph",
-                    "photo",
-                    "image",
-                ],
-                icon: IC_PEN,
-            },
-            ToolDef {
-                id: "cert_sign",
-                label: "Sign with Certificate",
-                description: "Add a digital signature with a .p12 / .pfx ID that shows any later change.",
-                color: "#22c55e",
-                keywords: &[
-                    "certificate",
-                    "digital",
-                    "signature",
-                    "pfx",
-                    "p12",
-                    "sign",
-                    "pki",
-                ],
-                icon: IC_SHIELD,
-            },
-            ToolDef {
-                id: "forms",
-                label: "Fill PDF Forms",
-                description: "Inspect and fill interactive AcroForm fields and checkboxes.",
-                color: "#3b82f6",
-                keywords: &["form", "acroform", "fields", "fill", "checkbox"],
-                icon: IC_CLIPBOARD,
-            },
-            ToolDef {
-                id: "protect",
-                label: "Protect PDF (AES-256)",
-                description: "Encrypt your PDF with AES-256 password protection.",
-                color: "#22c55e",
-                keywords: &["protect", "encrypt", "password", "aes", "lock", "security"],
-                icon: IC_LOCK,
-            },
-            ToolDef {
-                id: "unlock",
-                label: "Unlock PDF",
-                description: "Remove password protection from a PDF you have access to.",
-                color: "#eab308",
-                keywords: &["unlock", "decrypt", "remove password"],
-                icon: IC_UNLOCK,
-            },
-            ToolDef {
-                id: "redact",
-                label: "Redact PDF",
-                description: "Permanently black out sensitive regions before sharing.",
-                color: "#ef4444",
-                keywords: &["redact", "blackout", "privacy", "censor", "sensitive"],
-                icon: IC_EYE_OFF,
-            },
-            ToolDef {
-                id: "sanitize",
-                label: "Sanitize Hidden Metadata",
-                description: "Strip author names, tool history, and hidden metadata tags.",
-                color: "#14b8a6",
-                keywords: &["sanitize", "metadata", "clean", "privacy", "strip"],
-                icon: IC_SHIELD,
-            },
-        ],
-    },
-    ToolCategory {
-        id: "review",
-        title: "Review & Inspect",
-        tools: &[
-            ToolDef {
-                id: "compare",
-                label: "Compare Files (Visual Diff)",
-                description: "Compare two PDF revisions side by side to spot every change.",
-                color: "#f43f5e",
-                keywords: &["compare", "diff", "changes", "revisions", "visual"],
-                icon: IC_COMPARE,
-            },
-            ToolDef {
-                id: "preflight",
-                label: "Preflight Print Audit",
-                description: "Inspect fonts, page sizes, color spaces, and print readiness.",
-                color: "#f59e0b",
-                keywords: &["preflight", "print", "audit", "fonts", "inspect"],
-                icon: IC_PRINT,
-            },
-            ToolDef {
-                id: "bookmarks",
-                label: "Bookmarks & Outline",
-                description: "Browse and jump through the document table of contents.",
-                color: "#06b6d4",
-                keywords: &["bookmarks", "outline", "toc", "chapters", "navigation"],
-                icon: IC_BOOKMARK,
-            },
-            ToolDef {
-                id: "text",
-                label: "Extract All Text",
-                description: "Pull clean plain text from every page for copying or analysis.",
-                color: "#60a5fa",
-                keywords: &["extract", "text", "plain", "copy", "ocr"],
-                icon: IC_LIST,
-            },
-        ],
-    },
-    ToolCategory {
-        id: "ai_offline",
-        title: "Inspect & Multi-File",
-        tools: &[
-            ToolDef {
-                id: "spaces",
-                label: "PDF Spaces",
-                description: "Group multiple PDFs to cross-search, summarize, and combine locally.",
-                color: "#ec4899",
-                keywords: &[
-                    "spaces",
-                    "multi-file",
-                    "collection",
-                    "cross-search",
-                    "workspace",
-                ],
-                icon: IC_LAYERS,
-            },
-            ToolDef {
-                id: "summary",
-                label: "Document Summary",
-                description: "Extract key sentences, word counts, and reading time.",
-                color: "#a855f7",
-                keywords: &["summary", "ai", "offline", "key points", "tldr", "insights"],
-                icon: IC_SPARKLES,
-            },
-        ],
-    },
-];
 
 #[component]
 pub fn AllToolsView(
     active_doc_name: Signal<Option<String>>,
+    pinned_tools: ReadSignal<Vec<String>>,
+    on_toggle_pin: Callback<String>,
     on_select_tool: Callback<String>,
     on_back: Callback<()>,
 ) -> impl IntoView {
@@ -602,23 +208,63 @@ pub fn AllToolsView(
                                                 .into_iter()
                                                 .map(|(tool, label, desc)| {
                                                     let tid = tool.id;
+                                                    let tid_pin = tool.id;
                                                     view! {
-                                                        <button
-                                                            type="button"
-                                                            class="all-tools-card"
-                                                            on:click=move |_| on_select_tool.run(tid.to_string())
-                                                        >
-                                                            <div
-                                                                class="all-tools-card-icon"
-                                                                style=format!("color:{}", tool.color)
+                                                        <div class="all-tools-card-wrap">
+                                                            <button
+                                                                type="button"
+                                                                class="all-tools-card"
+                                                                on:click=move |_| on_select_tool.run(tid.to_string())
                                                             >
-                                                                {svg_icon(tool.icon, 19, "currentColor")}
-                                                            </div>
-                                                            <div class="all-tools-card-body">
-                                                                <span class="all-tools-card-title">{label}</span>
-                                                                <span class="all-tools-card-desc">{desc}</span>
-                                                            </div>
-                                                        </button>
+                                                                <div
+                                                                    class="all-tools-card-icon"
+                                                                    style=format!("color:{}", tool.color)
+                                                                >
+                                                                    {svg_icon(tool.icon, 19, "currentColor")}
+                                                                </div>
+                                                                <div class="all-tools-card-body">
+                                                                    <span class="all-tools-card-title">{label}</span>
+                                                                    <span class="all-tools-card-desc">{desc}</span>
+                                                                </div>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                class=move || {
+                                                                    if pinned_tools.with(|list| list.iter().any(|x| x == tid_pin)) {
+                                                                        "tool-pin-btn pinned"
+                                                                    } else {
+                                                                        "tool-pin-btn"
+                                                                    }
+                                                                }
+                                                                aria-pressed=move || {
+                                                                    if pinned_tools.with(|list| list.iter().any(|x| x == tid_pin)) {
+                                                                        "true"
+                                                                    } else {
+                                                                        "false"
+                                                                    }
+                                                                }
+                                                                title=move || {
+                                                                    if pinned_tools.with(|list| list.iter().any(|x| x == tid_pin)) {
+                                                                        i18n.t("home.unpin_tool", "Unpin from Home")
+                                                                    } else {
+                                                                        i18n.t("home.pin_tool", "Pin to Home")
+                                                                    }
+                                                                }
+                                                                aria-label=move || {
+                                                                    if pinned_tools.with(|list| list.iter().any(|x| x == tid_pin)) {
+                                                                        i18n.t("home.unpin_tool", "Unpin from Home")
+                                                                    } else {
+                                                                        i18n.t("home.pin_tool", "Pin to Home")
+                                                                    }
+                                                                }
+                                                                on:click=move |ev| {
+                                                                    ev.stop_propagation();
+                                                                    on_toggle_pin.run(tid_pin.to_string());
+                                                                }
+                                                            >
+                                                                {svg_icon(IC_PIN, 13, "currentColor")}
+                                                            </button>
+                                                        </div>
                                                     }
                                                 })
                                                 .collect_view()}

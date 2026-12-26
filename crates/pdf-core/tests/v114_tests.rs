@@ -2087,3 +2087,58 @@ fn offline_ocr_makes_image_only_pdf_searchable() {
         pdf_core::extract_text(&out_pdf, Some(&[1]))
     );
 }
+
+#[test]
+fn crop_page_to_rect_handles_rotation_and_nested_crop() {
+    let src = temp_path("crop_view_src.pdf");
+    let out0 = temp_path("crop_view_0.pdf");
+    let out90 = temp_path("crop_view_90.pdf");
+    let out180 = temp_path("crop_view_180.pdf");
+    let out270 = temp_path("crop_view_270.pdf");
+    let nested = temp_path("crop_view_nested.pdf");
+    create_sample_pdf(&src, 2).expect("sample pdf");
+
+    let orig = inspect_pdf(&src).expect("inspect orig");
+    let (ow, oh) = (orig.pages[0].width_pt, orig.pages[0].height_pt);
+    let rect = NormalizedRect {
+        x: 0.25,
+        y: 0.20,
+        width: 0.50,
+        height: 0.40,
+    };
+
+    pdf_core::crop_page_to_rect(&src, 1, rect, 0, &out0).expect("crop 0");
+    let m0 = inspect_pdf(&out0).expect("inspect 0");
+    assert_eq!(m0.page_count, 1);
+    assert!((m0.pages[0].width_pt - ow * 0.50).abs() < 1.0);
+    assert!((m0.pages[0].height_pt - oh * 0.40).abs() < 1.0);
+    assert!(!render_page_png(&out0, 1, 1.0).expect("render 0").png_bytes.is_empty());
+
+    // Pre-cropped page crops relative to its visible box.
+    pdf_core::crop_page_to_rect(
+        &out0,
+        1,
+        NormalizedRect {
+            x: 0.0,
+            y: 0.0,
+            width: 0.5,
+            height: 0.5,
+        },
+        0,
+        &nested,
+    )
+    .expect("nested crop");
+    let mn = inspect_pdf(&nested).expect("inspect nested");
+    assert!((mn.pages[0].width_pt - ow * 0.25).abs() < 1.0);
+    assert!((mn.pages[0].height_pt - oh * 0.20).abs() < 1.0);
+
+    // Extra rotation swaps displayed width and height before applying normalized crop.
+    for (rot, out) in [(90, &out90), (180, &out180), (270, &out270)] {
+        pdf_core::crop_page_to_rect(&src, 2, rect, rot, out).expect("crop rotated");
+        let mr = inspect_pdf(out).expect("inspect rotated");
+        let (rw, rh) = if rot % 180 == 90 { (oh, ow) } else { (ow, oh) };
+        assert!((mr.pages[0].width_pt - rw * 0.50).abs() < 1.5, "rot={rot}");
+        assert!((mr.pages[0].height_pt - rh * 0.40).abs() < 1.5, "rot={rot}");
+        assert!(!render_page_png(out, 1, 1.0).expect("render rotated").png_bytes.is_empty());
+    }
+}

@@ -549,6 +549,9 @@ fn apply_windows_update(
         return Ok("installed".to_string());
     }
 
+    // Release single-instance lock before spawning the installer so a fast relaunch cannot hand
+    // over to this exiting process and quit.
+    tauri_plugin_single_instance::destroy(app);
     in_place_installer(dest)
         .spawn()
         .map_err(|e| format!("Verified installer could not be launched: {e}"))?;

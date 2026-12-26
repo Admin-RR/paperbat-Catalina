@@ -21,15 +21,16 @@ use pdf_core::{
     SigningIdentityInfo, SigningTime, SystemFontFamily, TemplateKind, TextEditStyle,
     add_freehand_ink, add_header_footer_bates, add_highlight_rect, add_redact_rect, add_stamp,
     add_sticky_note, add_text_annotation_rich, add_watermark, burst_pdf, compare_pdfs,
-    compress_pdf, create_identity_pkcs12, create_sample_pdf, create_template_pdf, crop_pages,
+    compress_pdf, create_identity_pkcs12, create_sample_pdf, create_template_pdf,
+    crop_page_to_rect, crop_pages,
     delete_annotation, delete_pdf_image, docx_to_pdf, edit_text_block_styled,
     export_pages_to_images, export_to_docx, export_to_html, export_to_markdown,
     extract_signature_image, extract_text, fill_form_fields, find_and_replace_text, images_to_pdf,
     insert_blank_page, insert_file_pages_after, insert_image_on_page, inspect_page_elements,
-    inspect_pdf, inspect_signatures, list_annotations, list_bookmarks, list_form_fields,
+    inspect_pdf, inspect_pdf_unlocked, inspect_signatures, list_annotations, list_bookmarks, list_form_fields,
     list_system_fonts, merge_pdfs, ocr_pdf, ocr_status, parse_page_ranges, preflight_audit,
     protect_pdf,
-    read_image_preview_png, reorder_and_transform, replace_pdf_image, requires_password,
+    read_image_preview_png, reorder_and_transform, replace_pdf_image,
     sanitize_metadata, search_text, sign_pdf_with_certificate, split_pdf,
     stamp_signature_png_pages, summarize_pdf, unlock_pdf, update_annotation, update_metadata,
     write_identity_file,
@@ -55,32 +56,51 @@ static TRAY_ACTIVE: AtomicBool = AtomicBool::new(false);
 /// previous always-hide behaviour.
 #[cfg(not(target_os = "android"))]
 static CLOSE_TO_TRAY: AtomicBool = AtomicBool::new(true);
-
 #[cfg(not(target_os = "android"))]
-#[derive(Serialize, Deserialize)]
-struct DesktopSettings {
-    #[serde(default = "default_close_to_tray")]
-    close_to_tray: bool,
+static SHOW_TRAY_ICON: AtomicBool = AtomicBool::new(true);
+static HAS_UNSAVED_TABS: AtomicBool = AtomicBool::new(false);
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopSettings {
+    #[serde(default = "default_close_to_tray", alias = "close_to_tray")]
+    pub close_to_tray: bool,
+    #[serde(default = "default_show_tray_icon", alias = "show_tray_icon")]
+    pub show_tray_icon: bool,
 }
 
-#[cfg(not(target_os = "android"))]
 fn default_close_to_tray() -> bool {
     true
 }
 
-#[cfg(not(target_os = "android"))]
+fn default_show_tray_icon() -> bool {
+    true
+}
+
 impl Default for DesktopSettings {
     fn default() -> Self {
         Self {
             close_to_tray: default_close_to_tray(),
+            show_tray_icon: default_show_tray_icon(),
         }
     }
 }
 
-#[cfg(not(target_os = "android"))]
-fn parse_desktop_settings(contents: &str) -> DesktopSettings {
-    serde_json::from_str(contents).unwrap_or_default()
+fn normalize_desktop_settings(mut settings: DesktopSettings) -> DesktopSettings {
+    // Never allow hiding the window to a tray that is turned off.
+    if !settings.show_tray_icon {
+        settings.close_to_tray = false;
+    }
+    settings
 }
+
+#[cfg(any(test, not(target_os = "android")))]
+fn parse_desktop_settings(contents: &str) -> DesktopSettings {
+    normalize_desktop_settings(serde_json::from_str(contents).unwrap_or_default())
+}
+
+#[cfg(not(target_os = "android"))]
+struct TrayHandleState(Mutex<Option<(tauri::tray::TrayIcon, CheckMenuItem<tauri::Wry>)>>);
 
 #[cfg(not(target_os = "android"))]
 fn settings_path(app: &tauri::AppHandle) -> Option<PathBuf> {
@@ -109,6 +129,52 @@ fn save_desktop_settings(app: &tauri::AppHandle, settings: &DesktopSettings) {
     if let Ok(contents) = serde_json::to_string_pretty(settings) {
         let _ = std::fs::write(path, contents);
     }
+}
+
+#[tauri::command]
+fn cmd_get_desktop_settings(app: tauri::AppHandle) -> DesktopSettings {
+    #[cfg(not(target_os = "android"))]
+    {
+        load_desktop_settings(&app)
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = app;
+        DesktopSettings::default()
+    }
+}
+
+#[tauri::command]
+fn cmd_save_desktop_settings(
+    app: tauri::AppHandle,
+    settings: DesktopSettings,
+) -> Result<DesktopSettings, String> {
+    let normalized = normalize_desktop_settings(settings);
+    #[cfg(not(target_os = "android"))]
+    {
+        CLOSE_TO_TRAY.store(normalized.close_to_tray, Ordering::SeqCst);
+        SHOW_TRAY_ICON.store(normalized.show_tray_icon, Ordering::SeqCst);
+        if let Some(state) = app.try_state::<TrayHandleState>()
+            && let Ok(guard) = state.0.lock()
+            && let Some((tray, close_item)) = guard.as_ref()
+        {
+            let _ = close_item.set_checked(normalized.close_to_tray);
+            let _ = close_item.set_enabled(normalized.show_tray_icon);
+            let _ = tray.set_visible(normalized.show_tray_icon);
+        }
+        save_desktop_settings(&app, &normalized);
+        let _ = app.emit("desktop-settings-changed", normalized.clone());
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = app;
+    }
+    Ok(normalized)
+}
+
+#[tauri::command]
+fn cmd_set_unsaved_state(has_unsaved: bool) {
+    HAS_UNSAVED_TABS.store(has_unsaved, Ordering::SeqCst);
 }
 
 struct StartupFiles(Mutex<Vec<String>>);
@@ -356,19 +422,49 @@ async fn cmd_copy_file(from: String, to: String) -> Result<(), String> {
 
 #[tauri::command]
 async fn cmd_inspect_pdf(path: String) -> Result<PdfMetadata, String> {
+    tauri::async_runtime::spawn_blocking(move || inspect_pdf_unlocked(&PathBuf::from(path)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| match e {
+            PdfError::PasswordRequired => "PASSWORD_REQUIRED".to_string(),
+            other => other.to_string(),
+        })
+}
+
+#[tauri::command]
+async fn cmd_render_cropped_page(
+    path: String,
+    page: u32,
+    rect: NormalizedRect,
+    extra_rotation: i32,
+    scale: f32,
+) -> Result<RenderedPageDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let pb = PathBuf::from(path);
-        if requires_password(&pb)? {
-            return Err(PdfError::PasswordRequired);
-        }
-        inspect_pdf(&pb)
+        let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp = std::env::temp_dir().join(format!(
+            "paperbat-crop-preview-{}-{seq}.pdf",
+            std::process::id()
+        ));
+        let res = (|| -> Result<RenderedPageDto, pdf_core::PdfError> {
+            crop_page_to_rect(&PathBuf::from(&path), page, rect, extra_rotation, &tmp)?;
+            let rendered = pdf_core::render_page_png(&tmp, 1, scale)?;
+            let data_url = format!(
+                "data:image/png;base64,{}",
+                STANDARD.encode(&rendered.png_bytes)
+            );
+            Ok(RenderedPageDto {
+                page_number: page,
+                width: rendered.width,
+                height: rendered.height,
+                data_url,
+            })
+        })();
+        let _ = std::fs::remove_file(&tmp);
+        res
     })
     .await
     .map_err(|e| e.to_string())?
-    .map_err(|e| match e {
-        PdfError::PasswordRequired => "PASSWORD_REQUIRED".to_string(),
-        other => other.to_string(),
-    })
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1566,6 +1662,9 @@ pub fn run() {
         .manage(PdfRenderCache::new())
         .plugin(tauri_plugin_dialog::init());
 
+    #[cfg(not(target_os = "android"))]
+    let builder = builder.manage(TrayHandleState(Mutex::new(None)));
+
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android_file_import::plugin());
 
@@ -1606,11 +1705,14 @@ pub fn run() {
                 let sep = PredefinedMenuItem::separator(app)?;
                 let settings = load_desktop_settings(app.handle());
                 CLOSE_TO_TRAY.store(settings.close_to_tray, Ordering::SeqCst);
+                SHOW_TRAY_ICON.store(settings.show_tray_icon, Ordering::SeqCst);
+                let settings_item =
+                    MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
                 let close_to_tray_item = CheckMenuItem::with_id(
                     app,
                     "close_to_tray",
                     "Close to system tray",
-                    true,
+                    settings.show_tray_icon,
                     settings.close_to_tray,
                     None::<&str>,
                 )?;
@@ -1626,6 +1728,7 @@ pub fn run() {
                         &images_item,
                         &scan_item,
                         &sep,
+                        &settings_item,
                         &close_to_tray_item,
                         &quit_item,
                     ],
@@ -1654,20 +1757,31 @@ pub fn run() {
                             show_main_window(app);
                             let _ = app.emit("tray-action", "scan_to_pdf");
                         }
+                        "settings" => {
+                            show_main_window(app);
+                            let _ = app.emit("tray-action", "settings");
+                        }
                         "close_to_tray" => {
                             let enabled = !CLOSE_TO_TRAY.load(Ordering::SeqCst);
-                            CLOSE_TO_TRAY.store(enabled, Ordering::SeqCst);
-                            let _ = close_to_tray_toggle.set_checked(enabled);
-                            save_desktop_settings(
-                                app,
-                                &DesktopSettings {
-                                    close_to_tray: enabled,
-                                },
-                            );
+                            let updated = normalize_desktop_settings(DesktopSettings {
+                                close_to_tray: enabled,
+                                show_tray_icon: SHOW_TRAY_ICON.load(Ordering::SeqCst),
+                            });
+                            CLOSE_TO_TRAY.store(updated.close_to_tray, Ordering::SeqCst);
+                            let _ = close_to_tray_toggle.set_checked(updated.close_to_tray);
+                            save_desktop_settings(app, &updated);
+                            let _ = app.emit("desktop-settings-changed", updated);
                         }
                         "quit" => {
-                            cleanup_session_temp();
-                            app.exit(0);
+                            if FRONTEND_READY.load(Ordering::SeqCst)
+                                && HAS_UNSAVED_TABS.load(Ordering::SeqCst)
+                            {
+                                show_main_window(app);
+                                let _ = app.emit("confirm-quit-unsaved", ());
+                            } else {
+                                cleanup_session_temp();
+                                app.exit(0);
+                            }
                         }
                         _ => {}
                     })
@@ -1692,8 +1806,14 @@ pub fn run() {
                 } else if let Some(icon) = app.default_window_icon() {
                     tray_builder = tray_builder.icon(icon.clone());
                 }
-                if tray_builder.build(app).is_ok() {
+                if let Ok(tray) = tray_builder.build(app) {
+                    if !settings.show_tray_icon {
+                        let _ = tray.set_visible(false);
+                    }
                     TRAY_ACTIVE.store(true, Ordering::SeqCst);
+                    if let Ok(mut guard) = app.state::<TrayHandleState>().0.lock() {
+                        *guard = Some((tray, close_to_tray_item));
+                    }
                 }
             }
             let _ = app;
@@ -1704,6 +1824,7 @@ pub fn run() {
                 #[cfg(not(target_os = "android"))]
                 if cfg!(target_os = "windows")
                     && TRAY_ACTIVE.load(Ordering::SeqCst)
+                    && SHOW_TRAY_ICON.load(Ordering::SeqCst)
                     && CLOSE_TO_TRAY.load(Ordering::SeqCst)
                 {
                     api.prevent_close();
@@ -1723,7 +1844,16 @@ pub fn run() {
                 }
                 #[cfg(not(target_os = "macos"))]
                 {
-                    let _ = (window, api);
+                    if FRONTEND_READY.load(Ordering::SeqCst)
+                        && HAS_UNSAVED_TABS.load(Ordering::SeqCst)
+                    {
+                        api.prevent_close();
+                        let _ = window.show();
+                        let _ = window.unminimize();
+                        let _ = window.set_focus();
+                        let _ = window.app_handle().emit("confirm-quit-unsaved", ());
+                        return;
+                    }
                     cleanup_session_temp();
                 }
             }
@@ -1736,8 +1866,12 @@ pub fn run() {
             cmd_quit_app,
             cmd_create_temp_output,
             cmd_copy_file,
+            cmd_get_desktop_settings,
+            cmd_save_desktop_settings,
+            cmd_set_unsaved_state,
             cmd_inspect_pdf,
             cmd_render_page,
+            cmd_render_cropped_page,
             cmd_extract_text,
             cmd_search_text,
             cmd_merge_pdfs,
@@ -1845,16 +1979,87 @@ pub fn run() {
 #[cfg(all(test, not(target_os = "android")))]
 mod tests {
     use super::parse_desktop_settings;
+    use std::collections::BTreeSet;
+    use std::path::Path;
 
-    #[test]
-    fn close_to_tray_defaults_on() {
-        assert!(parse_desktop_settings("{}").close_to_tray);
-        assert!(parse_desktop_settings("not json").close_to_tray);
+    fn extract_placeholders(s: &str) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        let bytes = s.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'{'
+                && let Some(end) = s[i + 1..].find('}')
+            {
+                let name = &s[i + 1..i + 1 + end];
+                if !name.is_empty()
+                    && name
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                {
+                    out.insert(name.to_string());
+                }
+                i += end + 2;
+                continue;
+            }
+            i += 1;
+        }
+        out
     }
 
     #[test]
-    fn close_to_tray_can_be_turned_off() {
+    fn desktop_settings_defaults_and_compatibility() {
+        let d = parse_desktop_settings("{}");
+        assert!(d.close_to_tray);
+        assert!(d.show_tray_icon);
+        let bad = parse_desktop_settings("not json");
+        assert!(bad.close_to_tray);
+        assert!(bad.show_tray_icon);
         assert!(!parse_desktop_settings(r#"{"close_to_tray": false}"#).close_to_tray);
         assert!(parse_desktop_settings(r#"{"close_to_tray": true}"#).close_to_tray);
+        let camel = parse_desktop_settings(r#"{"closeToTray": true, "showTrayIcon": false}"#);
+        assert!(!camel.show_tray_icon);
+        assert!(!camel.close_to_tray);
+    }
+
+    #[test]
+    fn all_locales_match_english_keys_and_placeholders() {
+        let loc_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src-ui/locales");
+        let manifest_raw =
+            std::fs::read_to_string(loc_dir.join("manifest.json")).expect("read manifest.json");
+        let manifest: Vec<serde_json::Value> =
+            serde_json::from_str(&manifest_raw).expect("parse manifest.json");
+        let en_raw = std::fs::read_to_string(loc_dir.join("en.json")).expect("read en.json");
+        let en: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(&en_raw).expect("parse en.json");
+        let en_keys: BTreeSet<&String> = en.keys().collect();
+
+        for entry in manifest {
+            let code = entry["code"].as_str().expect("locale code");
+            if code == "en" {
+                continue;
+            }
+            let file_path = loc_dir.join(format!("{code}.json"));
+            let raw = std::fs::read_to_string(&file_path)
+                .unwrap_or_else(|e| panic!("failed to read {code}.json: {e}"));
+            let map: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&raw)
+                .unwrap_or_else(|e| panic!("invalid JSON in {code}.json: {e}"));
+            let keys: BTreeSet<&String> = map.keys().collect();
+            let missing: Vec<_> = en_keys.difference(&keys).collect();
+            let extra: Vec<_> = keys.difference(&en_keys).collect();
+            assert!(
+                missing.is_empty() && extra.is_empty(),
+                "{code}.json key mismatch: missing={missing:?}, extra={extra:?}"
+            );
+            for (k, en_v) in &en {
+                let en_s = en_v.as_str().unwrap_or("");
+                let loc_s = map[k].as_str().unwrap_or("");
+                assert!(!loc_s.trim().is_empty(), "{code}.json has empty value for {k}");
+                assert_eq!(
+                    extract_placeholders(en_s),
+                    extract_placeholders(loc_s),
+                    "{code}.json placeholder mismatch for {k}"
+                );
+            }
+        }
     }
 }

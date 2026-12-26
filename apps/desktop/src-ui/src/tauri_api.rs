@@ -110,6 +110,24 @@ pub struct PrintJobOptions {
     pub grayscale: bool,
     pub page_subset: Option<String>,
     pub reverse_order: bool,
+    pub crop_rect: Option<NormalizedRect>,
+    pub extra_rotation: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopSettings {
+    pub close_to_tray: bool,
+    pub show_tray_icon: bool,
+}
+
+impl Default for DesktopSettings {
+    fn default() -> Self {
+        Self {
+            close_to_tray: true,
+            show_tray_icon: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -613,6 +631,46 @@ pub async fn render_page(path: &str, page: u32, scale: f32) -> Result<RenderedPa
         &serde_json::json!({ "path": path, "page": page, "scale": scale }),
     )
     .await
+}
+
+pub async fn render_cropped_page(
+    path: &str,
+    page: u32,
+    rect: &NormalizedRect,
+    extra_rotation: i32,
+    scale: f32,
+) -> Result<RenderedPage, String> {
+    tauri_invoke(
+        "cmd_render_cropped_page",
+        &serde_json::json!({
+            "path": path,
+            "page": page,
+            "rect": rect,
+            "extraRotation": extra_rotation,
+            "scale": scale
+        }),
+    )
+    .await
+}
+
+pub async fn get_desktop_settings() -> Result<DesktopSettings, String> {
+    tauri_invoke("cmd_get_desktop_settings", &serde_json::json!({})).await
+}
+
+pub async fn save_desktop_settings(settings: &DesktopSettings) -> Result<DesktopSettings, String> {
+    tauri_invoke(
+        "cmd_save_desktop_settings",
+        &serde_json::json!({ "settings": settings }),
+    )
+    .await
+}
+
+pub async fn set_unsaved_state(has_unsaved: bool) {
+    let _ = tauri_invoke_unit(
+        "cmd_set_unsaved_state",
+        &serde_json::json!({ "hasUnsaved": has_unsaved }),
+    )
+    .await;
 }
 
 pub async fn extract_text(path: &str, pages: Option<&str>) -> Result<String, String> {

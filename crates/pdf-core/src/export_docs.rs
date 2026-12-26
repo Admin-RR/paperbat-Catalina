@@ -1,18 +1,41 @@
 use crate::rtl::is_rtl_dominant;
-use crate::{Result, inspect_pdf};
-use lopdf::Document;
+use crate::Result;
+use lopdf::{Document, Object, ObjectId};
+use std::collections::BTreeMap;
 use std::fmt::Write as FmtWrite;
 use std::io::Write as IoWrite;
 use std::path::Path;
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
-fn document_title(path: &Path) -> String {
-    if let Ok(meta) = inspect_pdf(path)
-        && let Some(title) = meta.title
+fn document_title_from_doc(doc: &Document, path: &Path) -> String {
+    if let Some(dict) = doc
+        .trailer
+        .get(b"Info")
+        .ok()
+        .and_then(|o| o.as_reference().ok())
+        .and_then(|id| doc.get_object(id).ok())
+        .and_then(|o| o.as_dict().ok())
+        && let Ok(obj) = dict.get(b"Title")
     {
-        let trimmed = title.trim();
-        if !trimmed.is_empty() {
-            return trimmed.to_string();
+        let resolved = match obj {
+            Object::Reference(id) => doc.get_object(*id).ok(),
+            other => Some(other),
+        };
+        if let Some(Object::String(bytes, _)) = resolved {
+            let title = if bytes.len() >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF {
+                let u16s: Vec<u16> = bytes[2..]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                    .collect();
+                String::from_utf16_lossy(&u16s).trim().to_string()
+            } else {
+                String::from_utf8_lossy(bytes).trim().to_string()
+            };
+            if !title.is_empty() {
+                return title;
+            }
         }
     }
     path.file_stem()
@@ -21,9 +44,12 @@ fn document_title(path: &Path) -> String {
         .unwrap_or_else(|| "Untitled Document".to_string())
 }
 
-fn page_paragraphs(doc: &Document, page_num: u32) -> Vec<String> {
-    let positioned = doc
-        .get_pages()
+fn page_paragraphs(
+    doc: &Document,
+    page_map: &BTreeMap<u32, ObjectId>,
+    page_num: u32,
+) -> Vec<String> {
+    let positioned = page_map
         .get(&page_num)
         .map(|id| crate::layout::extract_page_text(doc, *id))
         .unwrap_or_default();
@@ -92,15 +118,16 @@ fn escape_html(input: &str) -> String {
 /// Returns the number of pages exported.
 pub fn export_to_markdown(input: &Path, output: &Path) -> Result<usize> {
     let doc = Document::load(input)?;
-    let total = doc.get_pages().len() as u32;
-    let title = document_title(input);
+    let page_map = doc.get_pages();
+    let total = page_map.len() as u32;
+    let title = document_title_from_doc(&doc, input);
 
     let mut md = String::new();
     let _ = writeln!(md, "# {title}");
 
     for page_num in 1..=total {
         let _ = writeln!(md, "\n## Page {page_num}\n");
-        let paragraphs = page_paragraphs(&doc, page_num);
+        let paragraphs = page_paragraphs(&doc, &page_map, page_num);
         if paragraphs.is_empty() {
             let _ = writeln!(md, "_(No extractable text on this page)_");
         } else {
@@ -121,8 +148,9 @@ pub fn export_to_markdown(input: &Path, output: &Path) -> Result<usize> {
 /// Returns the number of pages exported.
 pub fn export_to_html(input: &Path, output: &Path) -> Result<usize> {
     let doc = Document::load(input)?;
-    let total = doc.get_pages().len() as u32;
-    let title = document_title(input);
+    let page_map = doc.get_pages();
+    let total = page_map.len() as u32;
+    let title = document_title_from_doc(&doc, input);
     let escaped_title = escape_html(&title);
 
     let mut html = String::with_capacity(2048);
@@ -182,7 +210,7 @@ pub fn export_to_html(input: &Path, output: &Path) -> Result<usize> {
     for page_num in 1..=total {
         let _ = writeln!(html, r#"<section class="page" data-page="{page_num}">"#);
         let _ = writeln!(html, "  <h2>Page {page_num}</h2>");
-        let paragraphs = page_paragraphs(&doc, page_num);
+        let paragraphs = page_paragraphs(&doc, &page_map, page_num);
         if paragraphs.is_empty() {
             let _ = writeln!(
                 html,
@@ -228,8 +256,9 @@ const DOCUMENT_RELS_XML: &str = r#"<?xml version="1.0" encoding="UTF-8" standalo
 /// Returns the number of pages exported.
 pub fn export_to_docx(input: &Path, output: &Path) -> Result<usize> {
     let doc = Document::load(input)?;
-    let total = doc.get_pages().len() as u32;
-    let title = document_title(input);
+    let page_map = doc.get_pages();
+    let total = page_map.len() as u32;
+    let title = document_title_from_doc(&doc, input);
 
     let mut body = String::with_capacity(4096);
     body.push_str(
@@ -256,7 +285,7 @@ pub fn export_to_docx(input: &Path, output: &Path) -> Result<usize> {
             r#"    <w:p><w:pPr><w:spacing w:before="120" w:after="140"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="556070"/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">Page {page_num}</w:t></w:r></w:p>"#
         );
 
-        let paragraphs = page_paragraphs(&doc, page_num);
+        let paragraphs = page_paragraphs(&doc, &page_map, page_num);
         if paragraphs.is_empty() {
             body.push_str(
                 "    <w:p><w:r><w:rPr><w:i/><w:color w:val=\"888888\"/></w:rPr><w:t xml:space=\"preserve\">(No extractable text on this page)</w:t></w:r></w:p>\n",

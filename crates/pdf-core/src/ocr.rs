@@ -274,11 +274,6 @@ $langs | ForEach-Object { $_.LanguageTag }
         .collect()
 }
 
-#[cfg(not(target_os = "windows"))]
-fn list_windows_ocr_langs() -> Vec<String> {
-    Vec::new()
-}
-
 pub fn ocr_status() -> OcrStatus {
     let mut engines = Vec::new();
     let mut languages = Vec::new();
