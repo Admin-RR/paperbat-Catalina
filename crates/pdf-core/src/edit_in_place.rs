@@ -904,10 +904,20 @@ struct RawTextRun {
 }
 
 #[derive(Debug, Clone)]
+struct RawBlockFragment {
+    text: String,
+    x0: f32,
+    x1: f32,
+    has_leading_space: bool,
+    has_trailing_space: bool,
+}
+
+#[derive(Debug, Clone)]
 struct MergedLineBlock {
     op_indices: Vec<usize>,
     text: String,
     has_trailing_space: bool,
+    fragments: Vec<RawBlockFragment>,
     x0: f32,
     x1: f32,
     y_baseline: f32,
@@ -1359,6 +1369,13 @@ fn inspect_page_internal(
                     }
                     cur.text.push_str(&run.text);
                     cur.has_trailing_space = run.has_trailing_space;
+                    cur.fragments.push(RawBlockFragment {
+                        text: run.text,
+                        x0: run.x0,
+                        x1: run.x1,
+                        has_leading_space: run.has_leading_space,
+                        has_trailing_space: run.has_trailing_space,
+                    });
                     cur.op_indices.extend(run_ops);
                     cur.x1 = cur.x1.max(run.x1);
                     cur.ascent = cur.ascent.max(run.ascent);
@@ -1381,6 +1398,13 @@ fn inspect_page_internal(
 
             line_blocks_in_row.push(MergedLineBlock {
                 op_indices: run_ops,
+                fragments: vec![RawBlockFragment {
+                    text: run.text.clone(),
+                    x0: run.x0,
+                    x1: run.x1,
+                    has_leading_space: run.has_leading_space,
+                    has_trailing_space: run.has_trailing_space,
+                }],
                 text: run.text,
                 has_trailing_space: run.has_trailing_space,
                 x0: run.x0,
@@ -1399,6 +1423,101 @@ fn inspect_page_internal(
                 color: run.color,
                 dominant_chars: run_chars,
             });
+        }
+
+        // Repair RTL text ordering (Persian/Arabic/Kurdish/Hebrew) for selectable copy/edit layers.
+        for lb in &mut line_blocks_in_row {
+            if !crate::rtl::has_rtl_chars(&lb.text) {
+                continue;
+            }
+            if lb.fragments.len() > 1 {
+                let is_single_grapheme = |s: &str| {
+                    s.chars()
+                        .filter(|&c| {
+                            unicode_bidi::bidi_class(c) != unicode_bidi::BidiClass::NSM
+                                && !matches!(c, '\u{200c}' | '\u{200d}')
+                        })
+                        .count()
+                        <= 1
+                };
+                let all_single = lb.fragments.iter().all(|f| is_single_grapheme(&f.text));
+                if all_single {
+                    let mut vis = lb.fragments.clone();
+                    vis.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+                    let mut joined = String::new();
+                    let mut prev_opt: Option<&RawBlockFragment> = None;
+                    for frag in &vis {
+                        if let Some(p) = prev_opt {
+                            let gap = frag.x0 - p.x1;
+                            let needs_space = (p.has_trailing_space
+                                || frag.has_leading_space
+                                || gap > lb.eff_size * 0.18)
+                                && !joined.ends_with(char::is_whitespace)
+                                && !frag.text.starts_with(char::is_whitespace);
+                            if needs_space {
+                                joined.push(' ');
+                            }
+                        }
+                        if frag.text.chars().count() > 1
+                            && (crate::rtl::has_rtl_chars(&frag.text)
+                                || frag.text.contains('\u{200c}')
+                                || frag.text.contains('\u{200d}'))
+                        {
+                            joined.extend(frag.text.chars().rev());
+                        } else {
+                            joined.push_str(&frag.text);
+                        }
+                        prev_opt = Some(frag);
+                    }
+                    lb.text = crate::rtl::visual_to_logical(joined.trim());
+                } else if crate::rtl::is_rtl_dominant(&lb.text) {
+                    let mut ord = lb.fragments.clone();
+                    ord.sort_by(|a, b| b.x0.total_cmp(&a.x0));
+                    let is_ltr_frag = |f: &RawBlockFragment| {
+                        !f.text.trim().is_empty()
+                            && f.text.chars().all(|c| {
+                                c.is_ascii_alphanumeric()
+                                    || ('\u{0660}'..='\u{0669}').contains(&c)
+                                    || ('\u{06f0}'..='\u{06f9}').contains(&c)
+                                    || ".,:/- ".contains(c)
+                            })
+                    };
+                    let mut idx = 0;
+                    while idx < ord.len() {
+                        if is_ltr_frag(&ord[idx]) {
+                            let start = idx;
+                            while idx < ord.len() && is_ltr_frag(&ord[idx]) {
+                                idx += 1;
+                            }
+                            ord[start..idx].reverse();
+                        } else {
+                            idx += 1;
+                        }
+                    }
+                    let mut joined = String::new();
+                    let mut prev_opt: Option<&RawBlockFragment> = None;
+                    for frag in &ord {
+                        if let Some(p) = prev_opt {
+                            let gap = p.x0 - frag.x1;
+                            let needs_space = (p.has_leading_space
+                                || frag.has_trailing_space
+                                || gap > lb.eff_size * 0.16)
+                                && !joined.ends_with(char::is_whitespace)
+                                && !frag.text.starts_with(char::is_whitespace);
+                            if needs_space {
+                                joined.push(' ');
+                            }
+                        }
+                        joined.push_str(&crate::rtl::fix_rtl_line(frag.text.trim()));
+                        prev_opt = Some(frag);
+                    }
+                    lb.text = joined.trim().to_string();
+                } else {
+                    lb.text = crate::rtl::fix_rtl_line(&lb.text);
+                }
+            } else {
+                lb.text = crate::rtl::fix_rtl_line(&lb.text);
+            }
         }
 
         // Guarantee zero horizontal overlap between distinct blocks remaining on the same baseline
@@ -1448,8 +1567,16 @@ fn inspect_page_internal(
             let min_y = lb.y_baseline - lb.descent;
             let max_y = lb.y_baseline + lb.ascent;
             let (nx, ny, nw, nh) = pdf_rect_to_norm(lb.x0, min_y, lb.x1, max_y, vb, rotation);
-            let detected_align =
-                detect_line_alignment(lb.x0, lb.x1, lb.angle_deg, vb, col_x0, col_x1).to_string();
+            let detected_align = detect_line_alignment(
+                lb.x0,
+                lb.x1,
+                lb.angle_deg,
+                vb,
+                col_x0,
+                col_x1,
+                crate::rtl::is_rtl_dominant(&lb.text),
+            )
+            .to_string();
             EditableTextBlock {
                 op_index: lb.op_indices[0],
                 op_indices: lb.op_indices.clone(),
@@ -1540,6 +1667,7 @@ fn detect_line_alignment(
     vb: [f32; 4],
     col_x0: f32,
     col_x1: f32,
+    is_rtl: bool,
 ) -> &'static str {
     if angle_deg.abs() > 0.5 {
         return "left";
@@ -1558,7 +1686,7 @@ fn detect_line_alignment(
         && ((mid - page_mid).abs() <= center_tol || (mid - col_mid).abs() <= 14.0)
     {
         "center"
-    } else if (12.0..=115.0).contains(&right_m) && left_m > page_w * 0.42 {
+    } else if (12.0..=115.0).contains(&right_m) && (is_rtl || left_m > page_w * 0.42) {
         "right"
     } else {
         "left"
@@ -1670,7 +1798,7 @@ pub(crate) fn encode_winansi_bytes(text: &str) -> Vec<u8> {
 
 /// Strictly encode multiline UTF-8 text into WinAnsi bytes; returns `None` if any character
 /// cannot be represented without lossy `'?'` substitution.
-fn encode_winansi_lines_strict(text: &str) -> Option<Vec<Vec<u8>>> {
+pub(crate) fn encode_winansi_lines_strict(text: &str) -> Option<Vec<Vec<u8>>> {
     let mut lines_out = Vec::new();
     for raw_line in text.split('\n') {
         let clean = raw_line.trim_end_matches('\r');
@@ -2084,8 +2212,8 @@ fn append_replacement_text_ops_encoded(
 }
 
 /// Emit positioned Type0 Identity-H glyph ops in logical order with exact visual `x` placement
-/// so RTL Arabic scripts connect visually while extracting in natural logical reading order.
-fn append_unicode_fallback_ops(
+/// so RTL Arabic/Persian scripts connect visually while extracting in natural logical reading order.
+pub(crate) fn append_unicode_fallback_ops(
     ops: &mut Vec<Operation>,
     params: &ReplacementRenderParams<'_>,
     fallback: &crate::fonts::UnicodeFontFallback,
@@ -2498,6 +2626,7 @@ pub fn edit_text_block_styled(
             vb,
             col_x0,
             col_x1,
+            crate::rtl::is_rtl_dominant(new_text),
         );
         let explicit_align = match style.align.as_deref() {
             Some("left") => Some("left"),
@@ -2660,13 +2789,50 @@ pub fn find_and_replace_text(
         }
 
         // Fallback (or remainder pass): rewrite any merged logical text lines still containing `find`
+        // (exact match or RTL-normalized match for Arabic/Persian equivalence and digit folding)
         // cleanly in-place, preserving original font encoding or embedding a Type0 Unicode fallback.
         let Ok((_, merged_lines)) = inspect_page_internal(&doc, page_id, p) else {
             continue;
         };
-        let matching: Vec<MergedLineBlock> = merged_lines
+        let (norm_find, _) = crate::rtl::normalize_for_rtl_search(find);
+        let replace_normalized = |src: &str| -> (String, usize) {
+            if src.contains(find) {
+                return (src.replace(find, replace), src.matches(find).count());
+            }
+            if norm_find.is_empty() || !crate::rtl::has_rtl_chars(find) {
+                return (src.to_string(), 0);
+            }
+            let (norm_src, map) = crate::rtl::normalize_for_rtl_search(src);
+            let mut out = String::with_capacity(src.len());
+            let mut last_orig = 0usize;
+            let mut search_from = 0usize;
+            let mut count = 0usize;
+            while let Some(rel) = norm_src[search_from..].find(&norm_find) {
+                let ns = search_from + rel;
+                let ne = ns + norm_find.len();
+                let os = map.get(ns).copied().unwrap_or(src.len());
+                let oe = map.get(ne).copied().unwrap_or(src.len());
+                if os < last_orig || oe < os {
+                    break;
+                }
+                out.push_str(&src[last_orig..os]);
+                out.push_str(replace);
+                last_orig = oe;
+                search_from = ne;
+                count += 1;
+            }
+            if count == 0 {
+                return (src.to_string(), 0);
+            }
+            out.push_str(&src[last_orig..]);
+            (out, count)
+        };
+        let matching: Vec<(MergedLineBlock, String, usize)> = merged_lines
             .into_iter()
-            .filter(|lb| lb.text.contains(find))
+            .filter_map(|lb| {
+                let (updated, occ) = replace_normalized(&lb.text);
+                (occ > 0).then_some((lb, updated, occ))
+            })
             .collect();
         if matching.is_empty() {
             continue;
@@ -2676,12 +2842,7 @@ pub fn find_and_replace_text(
         let mut content = doc.get_and_decode_page_content(page_id)?;
         let mut pending_replacements: Vec<(MergedLineBlock, String)> = Vec::new();
         let mut page_hits = 0usize;
-        for lb in matching {
-            let occ = lb.text.matches(find).count();
-            if occ == 0 {
-                continue;
-            }
-            let updated = lb.text.replace(find, replace);
+        for (lb, updated, occ) in matching {
             if blank_text_operations(&mut content.operations, &lb.op_indices).is_err() {
                 continue;
             }

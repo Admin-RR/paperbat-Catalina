@@ -888,41 +888,82 @@ pub fn add_header_footer_bates(
 
         let mut content = begin_overlay(&doc, page_id)?;
 
-        let mut draw_line = |text: String, x: f32, y: f32| {
-            content.operations.push(Operation::new("BT", vec![]));
-            content.operations.push(Operation::new(
-                "rg",
-                vec![0.25.into(), 0.25.into(), 0.3.into()],
-            ));
-            content.operations.push(Operation::new(
+        let draw_ascii = |ops: &mut Vec<Operation>, text: String, x: f32, y: f32| {
+            ops.push(Operation::new("BT", vec![]));
+            ops.push(Operation::new("rg", vec![0.25.into(), 0.25.into(), 0.3.into()]));
+            ops.push(Operation::new(
                 "Tf",
                 vec![Object::Name(font.as_bytes().to_vec()), size.into()],
             ));
-            content
-                .operations
-                .push(Operation::new("Td", vec![x.into(), y.into()]));
-            content
-                .operations
-                .push(Operation::new("Tj", vec![winansi(text)]));
-            content.operations.push(Operation::new("ET", vec![]));
+            ops.push(Operation::new("Td", vec![x.into(), y.into()]));
+            ops.push(Operation::new("Tj", vec![winansi(text)]));
+            ops.push(Operation::new("ET", vec![]));
         };
+
+        let draw_smart =
+            |doc: &mut Document, ops: &mut Vec<Operation>, text: &str, left_x: f32, y: f32| -> Result<()> {
+                let needs_uni = crate::edit_in_place::encode_winansi_lines_strict(text).is_none()
+                    || crate::rtl::has_rtl_chars(text);
+                if needs_uni {
+                    let fb = crate::fonts::embed_unicode_fallback_text(
+                        doc,
+                        page_id,
+                        &[text],
+                        None,
+                        false,
+                        false,
+                    )?;
+                    let drawn_w = fb.line_widths_1000.first().copied().unwrap_or(0.0) / 1000.0 * size;
+                    let start_x = if crate::rtl::is_rtl_dominant(text) {
+                        (w - drawn_w - 36.0).max(18.0)
+                    } else {
+                        left_x
+                    };
+                    ops.push(Operation::new("BT", vec![]));
+                    ops.push(Operation::new("rg", vec![0.25.into(), 0.25.into(), 0.3.into()]));
+                    ops.push(Operation::new(
+                        "Tf",
+                        vec![Object::Name(fb.font_key.as_bytes().to_vec()), size.into()],
+                    ));
+                    if let Some(glyphs) = fb.lines.first() {
+                        for sg in glyphs {
+                            let gx = start_x + sg.x_offset_1000 / 1000.0 * size;
+                            ops.push(Operation::new(
+                                "Tm",
+                                vec![1.0.into(), 0.0.into(), 0.0.into(), 1.0.into(), gx.into(), y.into()],
+                            ));
+                            ops.push(Operation::new(
+                                "Tj",
+                                vec![Object::String(
+                                    sg.cid.to_be_bytes().to_vec(),
+                                    lopdf::StringFormat::Hexadecimal,
+                                )],
+                            ));
+                        }
+                    }
+                    ops.push(Operation::new("ET", vec![]));
+                } else {
+                    draw_ascii(ops, text.to_string(), left_x, y);
+                }
+                Ok(())
+            };
 
         if let Some(ref hdr) = cfg.header_text
             && !hdr.trim().is_empty()
         {
-            draw_line(hdr.trim().to_string(), 36.0, h - 26.0);
+            draw_smart(&mut doc, &mut content.operations, hdr.trim(), 36.0, h - 26.0)?;
         }
 
         if let Some(ref ftr) = cfg.footer_text
             && !ftr.trim().is_empty()
         {
-            draw_line(ftr.trim().to_string(), 36.0, 18.0);
+            draw_smart(&mut doc, &mut content.operations, ftr.trim(), 36.0, 18.0)?;
         }
 
         if cfg.include_page_numbers {
             let label = format!("Page {page_num} of {total}");
             let est_w = label.len() as f32 * size * 0.52;
-            draw_line(label, (w - est_w) * 0.5, 18.0);
+            draw_ascii(&mut content.operations, label, (w - est_w) * 0.5, 18.0);
         }
 
         if let Some(ref prefix) = cfg.bates_prefix
@@ -930,7 +971,13 @@ pub fn add_header_footer_bates(
         {
             let bates = format!("{}{:06}", prefix.trim(), cfg.bates_start + idx as u32);
             let est_w = bates.len() as f32 * size * 0.56;
-            draw_line(bates, w - est_w - 32.0, 18.0);
+            draw_smart(
+                &mut doc,
+                &mut content.operations,
+                &bates,
+                (w - est_w - 32.0).max(18.0),
+                18.0,
+            )?;
         }
 
         content.operations.push(Operation::new("Q", vec![]));
@@ -966,7 +1013,7 @@ pub fn update_metadata(
                 if trimmed.is_empty() {
                     d.remove(key);
                 } else {
-                    d.set(key, lopdf::text_string(trimmed));
+                    d.set(key, encode_pdf_text_string(trimmed));
                 }
             }
         };

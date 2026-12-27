@@ -552,6 +552,19 @@ fn wrap_field_lines(text: &str, max_width: f32, font_size: f32) -> Vec<String> {
     out
 }
 
+fn encode_pdf_text_string(s: &str) -> Object {
+    if s.is_ascii() {
+        lopdf::text_string(s)
+    } else {
+        let mut bytes = Vec::with_capacity(2 + s.len() * 2);
+        bytes.extend_from_slice(&[0xFE, 0xFF]);
+        for u in s.encode_utf16() {
+            bytes.extend_from_slice(&u.to_be_bytes());
+        }
+        Object::String(bytes, lopdf::StringFormat::Hexadecimal)
+    }
+}
+
 fn build_text_field_appearance(
     doc: &mut Document,
     widget_w: f32,
@@ -565,16 +578,8 @@ fn build_text_field_appearance(
         _ if multiline => (widget_h * 0.5).clamp(6.0, 10.0),
         _ => (widget_h * 0.62).clamp(7.0, 12.0),
     };
-    let font_dict = dictionary! {
-        "Type" => "Font",
-        "Subtype" => "Type1",
-        "BaseFont" => "Helvetica",
-        "Encoding" => "WinAnsiEncoding",
-    };
-    let font_id = doc.add_object(font_dict);
-    let resources = dictionary! {
-        "Font" => dictionary! { "Helv" => font_id },
-    };
+    let needs_unicode = crate::edit_in_place::encode_winansi_lines_strict(value).is_none()
+        || crate::rtl::has_rtl_chars(value);
 
     let mut ops = vec![
         Operation::new("q", vec![]),
@@ -586,27 +591,99 @@ fn build_text_field_appearance(
         Operation::new("n", vec![]),
         Operation::new("BT", vec![]),
         Operation::new("rg", vec![0.08.into(), 0.08.into(), 0.1.into()]),
-        Operation::new("Tf", vec![Object::Name(b"Helv".to_vec()), font_size.into()]),
     ];
 
-    if multiline {
+    let resources = if needs_unicode {
+        let lines: Vec<String> = if multiline {
+            wrap_field_lines(value, (widget_w - 4.0).max(10.0), font_size)
+        } else {
+            vec![value.replace(['\r', '\n'], " ")]
+        };
+        let line_refs: Vec<&str> = lines.iter().map(String::as_str).collect();
+        let fk = "PBUniField".to_string();
+        let (type0_id, fb) = crate::fonts::build_unicode_fallback_font_obj(
+            doc,
+            &line_refs,
+            None,
+            false,
+            false,
+            fk.clone(),
+        )?;
+        ops.push(Operation::new(
+            "Tf",
+            vec![Object::Name(fk.as_bytes().to_vec()), font_size.into()],
+        ));
         let leading = font_size * 1.22;
-        let lines = wrap_field_lines(value, (widget_w - 4.0).max(10.0), font_size);
-        let start_y = (widget_h - font_size - 2.0).max(2.0);
-        ops.push(Operation::new("TL", vec![leading.into()]));
-        ops.push(Operation::new("Td", vec![2.0.into(), start_y.into()]));
-        for (idx, line) in lines.iter().enumerate() {
-            if idx > 0 {
-                ops.push(Operation::new("T*", vec![]));
+        let start_y = if multiline {
+            (widget_h - font_size - 2.0).max(2.0)
+        } else {
+            ((widget_h - font_size * 0.72) * 0.5).max(1.5)
+        };
+        for (idx, glyphs) in fb.lines.iter().enumerate() {
+            let line_w = fb.line_widths_1000.get(idx).copied().unwrap_or(0.0) / 1000.0 * font_size;
+            let line_x = if crate::rtl::is_rtl_dominant(lines[idx].as_str()) {
+                (widget_w - line_w - 3.0).max(2.0)
+            } else {
+                2.0
+            };
+            let line_y = start_y - (idx as f32) * leading;
+            for sg in glyphs {
+                let gx = line_x + sg.x_offset_1000 / 1000.0 * font_size;
+                ops.push(Operation::new(
+                    "Tm",
+                    vec![
+                        1.0.into(),
+                        0.0.into(),
+                        0.0.into(),
+                        1.0.into(),
+                        gx.into(),
+                        line_y.into(),
+                    ],
+                ));
+                ops.push(Operation::new(
+                    "Tj",
+                    vec![Object::String(
+                        sg.cid.to_be_bytes().to_vec(),
+                        lopdf::StringFormat::Hexadecimal,
+                    )],
+                ));
             }
-            ops.push(Operation::new("Tj", vec![winansi(line)]));
+        }
+        dictionary! {
+            "Font" => dictionary! { fk => type0_id },
         }
     } else {
-        let clean = value.replace(['\r', '\n'], " ");
-        let y = ((widget_h - font_size * 0.72) * 0.5).max(1.5);
-        ops.push(Operation::new("Td", vec![2.0.into(), y.into()]));
-        ops.push(Operation::new("Tj", vec![winansi(clean)]));
-    }
+        let font_dict = dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "Helvetica",
+            "Encoding" => "WinAnsiEncoding",
+        };
+        let font_id = doc.add_object(font_dict);
+        ops.push(Operation::new("Tf", vec![Object::Name(b"Helv".to_vec()), font_size.into()]));
+
+        if multiline {
+            let leading = font_size * 1.22;
+            let lines = wrap_field_lines(value, (widget_w - 4.0).max(10.0), font_size);
+            let start_y = (widget_h - font_size - 2.0).max(2.0);
+            ops.push(Operation::new("TL", vec![leading.into()]));
+            ops.push(Operation::new("Td", vec![2.0.into(), start_y.into()]));
+            for (idx, line) in lines.iter().enumerate() {
+                if idx > 0 {
+                    ops.push(Operation::new("T*", vec![]));
+                }
+                ops.push(Operation::new("Tj", vec![winansi(line)]));
+            }
+        } else {
+            let clean = value.replace(['\r', '\n'], " ");
+            let y = ((widget_h - font_size * 0.72) * 0.5).max(1.5);
+            ops.push(Operation::new("Td", vec![2.0.into(), y.into()]));
+            ops.push(Operation::new("Tj", vec![winansi(clean)]));
+        }
+        dictionary! {
+            "Font" => dictionary! { "Helv" => font_id },
+        }
+    };
 
     ops.push(Operation::new("ET", vec![]));
     ops.push(Operation::new("Q", vec![]));
@@ -719,7 +796,7 @@ pub fn fill_form_fields(
             let synthesize_ap = matches!(field.raw_ft.as_str(), "Tx" | "Ch") && !new_val.is_empty();
 
             if let Ok(dict) = doc.get_object_mut(field_id).and_then(Object::as_dict_mut) {
-                dict.set("V", lopdf::text_string(new_val));
+                dict.set("V", encode_pdf_text_string(new_val));
                 dict.remove(b"AP");
                 updated += 1;
             }

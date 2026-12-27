@@ -53,22 +53,6 @@ fn read_info_string(doc: &Document, info_dict: &lopdf::Dictionary, key: &[u8]) -
     }
 }
 
-fn lowercase_with_byte_map(s: &str) -> (String, Vec<usize>) {
-    let mut lower = String::with_capacity(s.len());
-    let mut map = Vec::with_capacity(s.len() + 1);
-    for (orig_idx, ch) in s.char_indices() {
-        for lc in ch.to_lowercase() {
-            let before = lower.len();
-            lower.push(lc);
-            for _ in before..lower.len() {
-                map.push(orig_idx);
-            }
-        }
-    }
-    map.push(s.len());
-    (lower, map)
-}
-
 pub fn requires_password(path: &Path) -> Result<bool> {
     let doc = match Document::load(path) {
         Ok(d) => d,
@@ -202,7 +186,7 @@ pub struct SearchHit {
 }
 
 pub fn search_text(path: &Path, query: &str) -> Result<Vec<SearchHit>> {
-    let q = query.trim().to_lowercase();
+    let (q, _) = crate::rtl::normalize_for_rtl_search(query.trim());
     if q.is_empty() {
         return Ok(Vec::new());
     }
@@ -223,7 +207,7 @@ pub fn search_text(path: &Path, query: &str) -> Result<Vec<SearchHit>> {
         } else {
             positioned
         };
-        let (lower, byte_map) = lowercase_with_byte_map(&page_text);
+        let (lower, byte_map) = crate::rtl::normalize_for_rtl_search(&page_text);
         let count = lower.matches(&q).count();
         if count > 0 {
             let match_start = lower.find(&q).unwrap_or(0);
