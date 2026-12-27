@@ -5665,7 +5665,8 @@ pub fn DocumentStudio(
                         <button
                             type="button"
                             class=move || if quick_mode.get() == QuickMode::Select { "quick-tool-btn active" } else { "quick-tool-btn" }
-                            title=move || i18n.t("studio.quick.select", "Select / View (V or Esc)")
+                            data-tooltip=move || i18n.t("studio.quick.select", "Select / View (V or Esc)")
+                            aria-label=move || i18n.t("studio.quick.select", "Select / View (V or Esc)")
                             on:click=move |_| set_quick_mode.set(QuickMode::Select)
                         >
                             {svg_icon(IC_POINTER, 16, "currentColor")}
@@ -5673,7 +5674,8 @@ pub fn DocumentStudio(
                         <button
                             type="button"
                             class=move || if quick_mode.get() == QuickMode::Hand { "quick-tool-btn active" } else { "quick-tool-btn" }
-                            title=move || i18n.t("studio.quick.hand", "Hand Pan Tool (H) — Drag to scroll")
+                            data-tooltip=move || i18n.t("studio.quick.hand", "Hand Pan Tool (H) — Drag to scroll")
+                            aria-label=move || i18n.t("studio.quick.hand", "Hand Pan Tool (H) — Drag to scroll")
                             on:click=move |_| set_quick_mode.set(QuickMode::Hand)
                         >
                             {svg_icon(IC_HAND, 16, "currentColor")}
@@ -5681,7 +5683,8 @@ pub fn DocumentStudio(
                         <button
                             type="button"
                             class=move || if quick_mode.get() == QuickMode::EditContent { "quick-tool-btn active" } else { "quick-tool-btn" }
-                            title=move || i18n.t("studio.quick.edit", "Edit Existing Text & Images (E)")
+                            data-tooltip=move || i18n.t("studio.quick.edit", "Edit Existing Text & Images (E)")
+                            aria-label=move || i18n.t("studio.quick.edit", "Edit Existing Text & Images (E)")
                             on:click=move |_| activate_mode(QuickMode::EditContent)
                         >
                             {svg_icon(IC_EDIT, 16, "currentColor")}
@@ -5689,7 +5692,8 @@ pub fn DocumentStudio(
                         <button
                             type="button"
                             class=move || if quick_mode.get() == QuickMode::Comment { "quick-tool-btn active" } else { "quick-tool-btn" }
-                            title=move || i18n.t("studio.quick.comment", "Sticky Note Comment (S)")
+                            data-tooltip=move || i18n.t("studio.quick.comment", "Sticky Note Comment (S)")
+                            aria-label=move || i18n.t("studio.quick.comment", "Sticky Note Comment (S)")
                             on:click=move |_| activate_mode(QuickMode::Comment)
                         >
                             {svg_icon(IC_COMMENT, 16, "currentColor")}
@@ -5697,7 +5701,8 @@ pub fn DocumentStudio(
                         <button
                             type="button"
                             class=move || if quick_mode.get() == QuickMode::Highlight { "quick-tool-btn active" } else { "quick-tool-btn" }
-                            title=move || i18n.t("studio.quick.highlight", "Highlight Region (U)")
+                            data-tooltip=move || i18n.t("studio.quick.highlight", "Highlight Region (U)")
+                            aria-label=move || i18n.t("studio.quick.highlight", "Highlight Region (U)")
                             on:click=move |_| activate_mode(QuickMode::Highlight)
                         >
                             {svg_icon(IC_HIGHLIGHT, 16, "currentColor")}
@@ -5705,7 +5710,8 @@ pub fn DocumentStudio(
                         <button
                             type="button"
                             class=move || if quick_mode.get() == QuickMode::Draw { "quick-tool-btn active" } else { "quick-tool-btn" }
-                            title=move || i18n.t("studio.quick.draw", "Freehand Ink Draw (D)")
+                            data-tooltip=move || i18n.t("studio.quick.draw", "Freehand Ink Draw (D)")
+                            aria-label=move || i18n.t("studio.quick.draw", "Freehand Ink Draw (D)")
                             on:click=move |_| activate_mode(QuickMode::Draw)
                         >
                             {svg_icon(IC_PEN, 16, "currentColor")}
@@ -5713,7 +5719,8 @@ pub fn DocumentStudio(
                         <button
                             type="button"
                             class=move || if quick_mode.get() == QuickMode::Text { "quick-tool-btn active" } else { "quick-tool-btn" }
-                            title=move || i18n.t("studio.quick.text", "Add New Text (T)")
+                            data-tooltip=move || i18n.t("studio.quick.text", "Add New Text (T)")
+                            aria-label=move || i18n.t("studio.quick.text", "Add New Text (T)")
                             on:click=move |_| activate_mode(QuickMode::Text)
                         >
                             {svg_icon(IC_TYPE, 16, "currentColor")}
@@ -5721,7 +5728,8 @@ pub fn DocumentStudio(
                         <button
                             type="button"
                             class=move || if quick_mode.get() == QuickMode::Sign { "quick-tool-btn active" } else { "quick-tool-btn" }
-                            title=move || i18n.t("tools.sign.label", "Fill & Sign")
+                            data-tooltip=move || i18n.t("tools.sign.label", "Fill & Sign")
+                            aria-label=move || i18n.t("tools.sign.label", "Fill & Sign")
                             on:click=move |_| activate_mode(QuickMode::Sign)
                         >
                             {svg_icon(IC_PEN, 16, "#a78bfa")}
@@ -5729,7 +5737,8 @@ pub fn DocumentStudio(
                         <button
                             type="button"
                             class=move || if quick_mode.get() == QuickMode::CertSign { "quick-tool-btn active" } else { "quick-tool-btn" }
-                            title=move || i18n.t("tools.cert_sign.label", "Sign with Certificate")
+                            data-tooltip=move || i18n.t("tools.cert_sign.label", "Sign with Certificate")
+                            aria-label=move || i18n.t("tools.cert_sign.label", "Sign with Certificate")
                             on:click=move |_| activate_mode(QuickMode::CertSign)
                         >
                             {svg_icon(IC_SHIELD, 16, "#22c55e")}
@@ -5737,7 +5746,8 @@ pub fn DocumentStudio(
                         <button
                             type="button"
                             class=move || if quick_mode.get() == QuickMode::Stamp { "quick-tool-btn active" } else { "quick-tool-btn" }
-                            title=move || i18n.t("tools.stamp.label", "Add Stamp")
+                            data-tooltip=move || i18n.t("tools.stamp.label", "Add Stamp")
+                            aria-label=move || i18n.t("tools.stamp.label", "Add Stamp")
                             on:click=move |_| activate_mode(QuickMode::Stamp)
                         >
                             {svg_icon(IC_STAMP, 16, "currentColor")}
@@ -5745,7 +5755,8 @@ pub fn DocumentStudio(
                         <button
                             type="button"
                             class=move || if quick_mode.get() == QuickMode::Redact { "quick-tool-btn active" } else { "quick-tool-btn" }
-                            title=move || i18n.t("studio.quick.redact", "Permanent Black Redact")
+                            data-tooltip=move || i18n.t("studio.quick.redact", "Permanent Black Redact")
+                            aria-label=move || i18n.t("studio.quick.redact", "Permanent Black Redact")
                             on:click=move |_| activate_mode(QuickMode::Redact)
                         >
                             {svg_icon(IC_EYE_OFF, 16, "currentColor")}
@@ -8231,6 +8242,8 @@ pub fn DocumentStudio(
                                 >
                                     <option value="200">{move || i18n.t("print.quality_standard", "Standard (200 DPI)")}</option>
                                     <option value="300">{move || i18n.t("print.quality_high", "High (300 DPI)")}</option>
+                                    <option value="400">{move || i18n.t("print.quality_ultra", "Ultra (400 DPI)")}</option>
+                                    <option value="600">{move || i18n.t("print.quality_maximum", "Maximum (600 DPI)")}</option>
                                 </select>
                             </div>
                         </div>
