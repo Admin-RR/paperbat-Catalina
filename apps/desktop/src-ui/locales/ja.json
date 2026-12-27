@@ -265,8 +265,8 @@
   "org.selected_count": "{count} 件選択中",
   "org.title": "ページを整理",
   "org.zoom": "拡大率",
-  "palette.all_tools.sub": "全 37 種類の PDF ツールを表示",
-  "palette.all_tools.title": "すべてのツール (37 種類)",
+  "palette.all_tools.sub": "全 {count} 種類の PDF ツールを表示",
+  "palette.all_tools.title": "すべてのツール ({count} 種類)",
   "palette.badge.convert": "変換",
   "palette.badge.create": "作成",
   "palette.badge.edit": "編集",
@@ -903,5 +903,7 @@
   "studio.split.bookmarks_depth2": "Up to Depth 2",
   "studio.split.bookmarks_all": "All bookmark levels",
   "studio.split.bookmarks_btn": "Split by Bookmarks…",
-  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}"
+  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}",
+  "tools.ocr.desc": "Turn scanned PDFs into searchable, selectable documents using Tesseract or native Windows OCR.",
+  "tools.ocr.label": "Recognize Text (Offline OCR)"
 }

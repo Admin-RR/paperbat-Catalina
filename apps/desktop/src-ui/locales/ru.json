@@ -265,8 +265,8 @@
   "org.selected_count": "Выбрано: {count}",
   "org.title": "Упорядочить страницы",
   "org.zoom": "Масштаб",
-  "palette.all_tools.sub": "Обзор всех 37 инструментов PDF",
-  "palette.all_tools.title": "Каталог всех инструментов (37)",
+  "palette.all_tools.sub": "Обзор всех {count} инструментов PDF",
+  "palette.all_tools.title": "Каталог всех инструментов ({count})",
   "palette.badge.convert": "Конвертация",
   "palette.badge.create": "Создание",
   "palette.badge.edit": "Правка",
@@ -903,5 +903,7 @@
   "studio.split.bookmarks_depth2": "Up to Depth 2",
   "studio.split.bookmarks_all": "All bookmark levels",
   "studio.split.bookmarks_btn": "Split by Bookmarks…",
-  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}"
+  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}",
+  "tools.ocr.desc": "Turn scanned PDFs into searchable, selectable documents using Tesseract or native Windows OCR.",
+  "tools.ocr.label": "Recognize Text (Offline OCR)"
 }

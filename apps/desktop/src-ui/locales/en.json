@@ -265,8 +265,8 @@
   "org.selected_count": "{count} selected",
   "org.title": "Organize Pages",
   "org.zoom": "Zoom",
-  "palette.all_tools.sub": "Browse all 37 PDF tools",
-  "palette.all_tools.title": "All Tools Directory (37 Tools)",
+  "palette.all_tools.sub": "Browse all {count} PDF tools",
+  "palette.all_tools.title": "All Tools Directory ({count} Tools)",
   "palette.badge.convert": "Convert",
   "palette.badge.create": "Create",
   "palette.badge.edit": "Edit",
@@ -799,7 +799,7 @@
   "tools.compare.label": "Compare files (Visual Diff)",
   "tools.compress.desc": "Reduce file size with fast, lossless, or balanced compression.",
   "tools.compress.label": "Compress PDF",
-  "tools.create_template.desc": "Generate Invoice, Resume, Meeting Notes, or Event Flyer PDFs.",
+  "tools.create_template.desc": "Generate Invoice, Resume, Meeting Notes, Event Flyer, Cover Letter, Proposal, Mutual NDA, or Certificate PDFs.",
   "tools.create_template.label": "Create from Template",
   "tools.crop.desc": "Trim excess whitespace and adjust page margins cleanly.",
   "tools.crop.label": "Crop pages",
@@ -903,5 +903,7 @@
   "studio.split.bookmarks_depth2": "Up to Depth 2",
   "studio.split.bookmarks_all": "All bookmark levels",
   "studio.split.bookmarks_btn": "Split by Bookmarks…",
-  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}"
+  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}",
+  "tools.ocr.desc": "Turn scanned PDFs into searchable, selectable documents using Tesseract or native Windows OCR.",
+  "tools.ocr.label": "Recognize Text (Offline OCR)"
 }

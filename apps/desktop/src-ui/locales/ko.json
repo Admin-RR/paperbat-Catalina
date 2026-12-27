@@ -265,8 +265,8 @@
   "org.selected_count": "{count}개 선택됨",
   "org.title": "페이지 구성",
   "org.zoom": "확대/축소",
-  "palette.all_tools.sub": "37개 PDF 도구 모두 보기",
-  "palette.all_tools.title": "전체 도구 목록 (37개 도구)",
+  "palette.all_tools.sub": "{count}개 PDF 도구 모두 보기",
+  "palette.all_tools.title": "전체 도구 목록 ({count}개 도구)",
   "palette.badge.convert": "변환",
   "palette.badge.create": "만들기",
   "palette.badge.edit": "편집",
@@ -903,5 +903,7 @@
   "studio.split.bookmarks_depth2": "Up to Depth 2",
   "studio.split.bookmarks_all": "All bookmark levels",
   "studio.split.bookmarks_btn": "Split by Bookmarks…",
-  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}"
+  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}",
+  "tools.ocr.desc": "Turn scanned PDFs into searchable, selectable documents using Tesseract or native Windows OCR.",
+  "tools.ocr.label": "Recognize Text (Offline OCR)"
 }

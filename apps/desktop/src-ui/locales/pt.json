@@ -265,8 +265,8 @@
   "org.selected_count": "{count} selecionada(s)",
   "org.title": "Organizar Páginas",
   "org.zoom": "Zoom",
-  "palette.all_tools.sub": "Explorar todas as 37 ferramentas PDF",
-  "palette.all_tools.title": "Diretorio de todas as ferramentas (37)",
+  "palette.all_tools.sub": "Explorar todas as {count} ferramentas PDF",
+  "palette.all_tools.title": "Diretorio de todas as ferramentas ({count})",
   "palette.badge.convert": "Converter",
   "palette.badge.create": "Criar",
   "palette.badge.edit": "Editar",
@@ -903,5 +903,7 @@
   "studio.split.bookmarks_depth2": "Up to Depth 2",
   "studio.split.bookmarks_all": "All bookmark levels",
   "studio.split.bookmarks_btn": "Split by Bookmarks…",
-  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}"
+  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}",
+  "tools.ocr.desc": "Turn scanned PDFs into searchable, selectable documents using Tesseract or native Windows OCR.",
+  "tools.ocr.label": "Recognize Text (Offline OCR)"
 }

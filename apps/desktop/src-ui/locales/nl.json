@@ -265,8 +265,8 @@
   "org.selected_count": "{count} geselecteerd",
   "org.title": "Pagina's ordenen",
   "org.zoom": "Zoomen",
-  "palette.all_tools.sub": "Bekijk alle 37 PDF-gereedschappen",
-  "palette.all_tools.title": "Alle gereedschappen (37)",
+  "palette.all_tools.sub": "Bekijk alle {count} PDF-gereedschappen",
+  "palette.all_tools.title": "Alle gereedschappen ({count})",
   "palette.badge.convert": "Converteren",
   "palette.badge.create": "Maken",
   "palette.badge.edit": "Bewerken",
@@ -903,5 +903,7 @@
   "studio.split.bookmarks_depth2": "Up to Depth 2",
   "studio.split.bookmarks_all": "All bookmark levels",
   "studio.split.bookmarks_btn": "Split by Bookmarks…",
-  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}"
+  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}",
+  "tools.ocr.desc": "Turn scanned PDFs into searchable, selectable documents using Tesseract or native Windows OCR.",
+  "tools.ocr.label": "Recognize Text (Offline OCR)"
 }

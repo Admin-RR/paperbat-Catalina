@@ -265,8 +265,8 @@
   "org.selected_count": "{count} dipilih",
   "org.title": "Atur Halaman",
   "org.zoom": "Zoom",
-  "palette.all_tools.sub": "Jelajahi semua 37 alat PDF",
-  "palette.all_tools.title": "Direktori Semua Alat (37 Alat)",
+  "palette.all_tools.sub": "Jelajahi semua {count} alat PDF",
+  "palette.all_tools.title": "Direktori Semua Alat ({count} Alat)",
   "palette.badge.convert": "Konversi",
   "palette.badge.create": "Buat",
   "palette.badge.edit": "Edit",
@@ -903,5 +903,7 @@
   "studio.split.bookmarks_depth2": "Up to Depth 2",
   "studio.split.bookmarks_all": "All bookmark levels",
   "studio.split.bookmarks_btn": "Split by Bookmarks…",
-  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}"
+  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}",
+  "tools.ocr.desc": "Turn scanned PDFs into searchable, selectable documents using Tesseract or native Windows OCR.",
+  "tools.ocr.label": "Recognize Text (Offline OCR)"
 }

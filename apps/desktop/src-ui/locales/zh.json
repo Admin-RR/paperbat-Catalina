@@ -265,8 +265,8 @@
   "org.selected_count": "已选 {count} 页",
   "org.title": "整理页面",
   "org.zoom": "缩放",
-  "palette.all_tools.sub": "浏览全部 37 个 PDF 工具",
-  "palette.all_tools.title": "全部工具目录 (37 个工具)",
+  "palette.all_tools.sub": "浏览全部 {count} 个 PDF 工具",
+  "palette.all_tools.title": "全部工具目录 ({count} 个工具)",
   "palette.badge.convert": "转换",
   "palette.badge.create": "创建",
   "palette.badge.edit": "编辑",
@@ -903,5 +903,7 @@
   "studio.split.bookmarks_depth2": "Up to Depth 2",
   "studio.split.bookmarks_all": "All bookmark levels",
   "studio.split.bookmarks_btn": "Split by Bookmarks…",
-  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}"
+  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}",
+  "tools.ocr.desc": "Turn scanned PDFs into searchable, selectable documents using Tesseract or native Windows OCR.",
+  "tools.ocr.label": "Recognize Text (Offline OCR)"
 }

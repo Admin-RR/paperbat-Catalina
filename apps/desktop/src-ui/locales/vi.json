@@ -265,8 +265,8 @@
   "org.selected_count": "Đã chọn {count}",
   "org.title": "Sắp xếp trang",
   "org.zoom": "Thu phóng",
-  "palette.all_tools.sub": "Xem tat ca 37 cong cu PDF",
-  "palette.all_tools.title": "Danh muc tat ca cong cu (37 cong cu)",
+  "palette.all_tools.sub": "Xem tat ca {count} cong cu PDF",
+  "palette.all_tools.title": "Danh muc tat ca cong cu ({count} cong cu)",
   "palette.badge.convert": "Chuyển đổi",
   "palette.badge.create": "Tạo",
   "palette.badge.edit": "Chỉnh sửa",
@@ -903,5 +903,7 @@
   "studio.split.bookmarks_depth2": "Up to Depth 2",
   "studio.split.bookmarks_all": "All bookmark levels",
   "studio.split.bookmarks_btn": "Split by Bookmarks…",
-  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}"
+  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}",
+  "tools.ocr.desc": "Turn scanned PDFs into searchable, selectable documents using Tesseract or native Windows OCR.",
+  "tools.ocr.label": "Recognize Text (Offline OCR)"
 }

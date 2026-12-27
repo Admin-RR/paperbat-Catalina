@@ -265,8 +265,8 @@
   "org.selected_count": "{count} चयनित",
   "org.title": "पृष्ठ व्यवस्थित करें",
   "org.zoom": "ज़ूम",
-  "palette.all_tools.sub": "सभी 37 PDF टूल देखें",
-  "palette.all_tools.title": "सभी टूल निर्देशिका (37 टूल)",
+  "palette.all_tools.sub": "सभी {count} PDF टूल देखें",
+  "palette.all_tools.title": "सभी टूल निर्देशिका ({count} टूल)",
   "palette.badge.convert": "रूपांतरण",
   "palette.badge.create": "निर्माण",
   "palette.badge.edit": "संपादन",
@@ -903,5 +903,7 @@
   "studio.split.bookmarks_depth2": "Up to Depth 2",
   "studio.split.bookmarks_all": "All bookmark levels",
   "studio.split.bookmarks_btn": "Split by Bookmarks…",
-  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}"
+  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}",
+  "tools.ocr.desc": "Turn scanned PDFs into searchable, selectable documents using Tesseract or native Windows OCR.",
+  "tools.ocr.label": "Recognize Text (Offline OCR)"
 }
