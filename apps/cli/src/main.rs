@@ -13,7 +13,8 @@ use pdf_core::{
     insert_image_on_page, inspect_pdf, inspect_signatures, list_bookmarks, list_form_fields,
     merge_pdfs, ocr_pdf_with_options, ocr_status, parse_page_ranges, preflight_audit, protect_pdf,
     rotate_pages, sanitize_metadata, search_text, sign_pdf_with_certificate, split_pdf,
-    stamp_signature_png_pages, summarize_pdf, unlock_pdf, write_identity_file,
+    split_pdf_by_bookmarks, stamp_signature_png_pages, summarize_pdf, unlock_pdf,
+    write_identity_file,
 };
 use pdf_core::{DETECTION_MODEL_FILE, OCRS_MODELS_URL, OcrRunOptions, RECOGNITION_MODEL_FILE};
 use std::collections::HashMap;
@@ -97,6 +98,15 @@ enum Commands {
         input: PathBuf,
         #[arg(long, default_value_t = 1)]
         pages_per_chunk: u32,
+        #[arg(short, long)]
+        output_dir: PathBuf,
+    },
+    /// Split a PDF into chapter/section files using its bookmarks (outlines)
+    SplitBookmarks {
+        input: PathBuf,
+        /// Maximum outline depth to split on (0 = top-level chapters only)
+        #[arg(long, default_value_t = 0)]
+        max_depth: u32,
         #[arg(short, long)]
         output_dir: PathBuf,
     },
@@ -554,6 +564,27 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 parts.len(),
                 output_dir.display()
             );
+        }
+        Commands::SplitBookmarks {
+            input,
+            max_depth,
+            output_dir,
+        } => {
+            let parts = split_pdf_by_bookmarks(&input, max_depth, &output_dir)?;
+            println!(
+                "Split into {} bookmark section(s) in {}",
+                parts.len(),
+                output_dir.display()
+            );
+            for part in parts {
+                println!(
+                    "  p.{}-{}  {} -> {}",
+                    part.start_page,
+                    part.end_page,
+                    part.title,
+                    part.path.display()
+                );
+            }
         }
         Commands::Rotate {
             input,

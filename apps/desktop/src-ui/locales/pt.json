@@ -896,5 +896,12 @@
   "updates.title": "Atualizações",
   "updates.up_to_date": "Você está na versão mais recente.",
   "updates.verified": "Checksum verificado. Iniciando...",
-  "updates.verifying": "Baixando SHA256SUMS.txt..."
+  "updates.verifying": "Baixando SHA256SUMS.txt...",
+  "studio.split.bookmarks_label": "Split by Bookmarks (Chapters)",
+  "studio.split.bookmarks_top": "Top-level chapters (Depth 0)",
+  "studio.split.bookmarks_depth1": "Chapters and sections (Depth 0-1)",
+  "studio.split.bookmarks_depth2": "Up to Depth 2",
+  "studio.split.bookmarks_all": "All bookmark levels",
+  "studio.split.bookmarks_btn": "Split by Bookmarks…",
+  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}"
 }

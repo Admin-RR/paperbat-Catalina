@@ -1485,6 +1485,14 @@ pub fn format_scan_error(
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BookmarkSplitFile {
+    pub title: String,
+    pub start_page: u32,
+    pub end_page: u32,
+    pub path: String,
+}
+
 pub async fn burst_pdf(
     input: &str,
     pages_per_chunk: u32,
@@ -1495,6 +1503,22 @@ pub async fn burst_pdf(
         &serde_json::json!({
             "input": input,
             "pagesPerChunk": pages_per_chunk,
+            "outputDir": output_dir
+        }),
+    )
+    .await
+}
+
+pub async fn split_pdf_by_bookmarks(
+    input: &str,
+    max_depth: u32,
+    output_dir: &str,
+) -> Result<Vec<BookmarkSplitFile>, String> {
+    tauri_invoke(
+        "cmd_split_pdf_by_bookmarks",
+        &serde_json::json!({
+            "input": input,
+            "maxDepth": max_depth,
             "outputDir": output_dir
         }),
     )

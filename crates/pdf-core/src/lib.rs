@@ -112,9 +112,9 @@ pub use edit_in_place::{
 pub use export_docs::{export_to_docx, export_to_html, export_to_markdown};
 pub use fonts::{SystemFontFamily, list_system_fonts};
 pub use forms_bookmarks::{
-    BookmarkItem, FormFieldInfo, PreflightReport, burst_pdf, fill_form_fields, insert_blank_page,
-    insert_image_on_page, list_bookmarks, list_form_fields, preflight_audit,
-    read_image_preview_png,
+    BookmarkItem, BookmarkSplitFile, FormFieldInfo, PreflightReport, burst_pdf, fill_form_fields,
+    insert_blank_page, insert_image_on_page, list_bookmarks, list_form_fields, preflight_audit,
+    read_image_preview_png, split_pdf_by_bookmarks,
 };
 pub use inspect::{
     PageInfo, PdfMetadata, SearchHit, extract_text, inspect_pdf, inspect_pdf_unlocked,

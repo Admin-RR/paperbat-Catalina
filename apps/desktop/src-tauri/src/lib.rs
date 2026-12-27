@@ -33,8 +33,8 @@ use pdf_core::{
     protect_pdf,
     read_image_preview_png, reorder_and_transform, replace_pdf_image,
     sanitize_metadata, search_text, sign_pdf_with_certificate, split_pdf,
-    stamp_signature_png_pages, summarize_pdf, unlock_pdf, update_annotation, update_metadata,
-    write_identity_file,
+    split_pdf_by_bookmarks, stamp_signature_png_pages, summarize_pdf, unlock_pdf,
+    update_annotation, update_metadata, write_identity_file,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -1318,6 +1318,43 @@ async fn cmd_burst_pdf(
     .map_err(|e| e.to_string())
 }
 
+#[derive(serde::Serialize)]
+struct BookmarkSplitFileDto {
+    title: String,
+    start_page: u32,
+    end_page: u32,
+    path: String,
+}
+
+#[tauri::command]
+async fn cmd_split_pdf_by_bookmarks(
+    input: String,
+    max_depth: u32,
+    output_dir: String,
+) -> Result<Vec<BookmarkSplitFileDto>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let files = split_pdf_by_bookmarks(
+            &PathBuf::from(input),
+            max_depth,
+            &PathBuf::from(output_dir),
+        )?;
+        Ok::<_, pdf_core::PdfError>(
+            files
+                .into_iter()
+                .map(|f| BookmarkSplitFileDto {
+                    title: f.title,
+                    start_page: f.start_page,
+                    end_page: f.end_page,
+                    path: f.path.to_string_lossy().to_string(),
+                })
+                .collect(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn cmd_insert_image_on_page(
     input: String,
@@ -1942,6 +1979,7 @@ pub fn run() {
             scanner::cmd_scan_to_pdf,
             scanner::cmd_scan_insert_page,
             cmd_burst_pdf,
+            cmd_split_pdf_by_bookmarks,
             cmd_insert_image_on_page,
             cmd_clipboard_image,
             cmd_read_image_preview,

@@ -8,7 +8,7 @@ use lopdf::{
     dictionary,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -290,32 +290,36 @@ fn walk_outline_node(
     }
 }
 
-/// List all bookmarks / outline items from a PDF's `/Outlines` tree with cycle protection.
-pub fn list_bookmarks(path: &Path) -> Result<Vec<BookmarkItem>> {
-    let doc = Document::load(path)?;
-    let pages = doc.get_pages();
-    let total_pages = pages.len() as u32;
-    let page_lookup: HashMap<ObjectId, u32> =
-        pages.into_iter().map(|(num, id)| (id, num)).collect();
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BookmarkSplitFile {
+    pub title: String,
+    pub start_page: u32,
+    pub end_page: u32,
+    pub path: PathBuf,
+}
 
-    let Some(cat) = catalog_dict(&doc) else {
-        return Ok(Vec::new());
+fn list_bookmarks_from_doc(doc: &Document, total_pages: u32, pages: &BTreeMap<u32, ObjectId>) -> Vec<BookmarkItem> {
+    let page_lookup: HashMap<ObjectId, u32> =
+        pages.iter().map(|(&num, &id)| (id, num)).collect();
+
+    let Some(cat) = catalog_dict(doc) else {
+        return Vec::new();
     };
     let Ok(outlines_obj) = cat.get(b"Outlines") else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
-    let Some(outlines_dict) = resolve_dict(&doc, outlines_obj) else {
-        return Ok(Vec::new());
+    let Some(outlines_dict) = resolve_dict(doc, outlines_obj) else {
+        return Vec::new();
     };
     let Ok(first_id) = outlines_dict.get(b"First").and_then(Object::as_reference) else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
 
-    let named_dests = collect_named_dests(&doc);
+    let named_dests = collect_named_dests(doc);
     let mut visited = HashSet::new();
     let mut items = Vec::new();
     walk_outline_node(
-        &doc,
+        doc,
         first_id,
         0,
         &page_lookup,
@@ -324,7 +328,15 @@ pub fn list_bookmarks(path: &Path) -> Result<Vec<BookmarkItem>> {
         &mut visited,
         &mut items,
     );
-    Ok(items)
+    items
+}
+
+/// List all bookmarks / outline items from a PDF's `/Outlines` tree with cycle protection.
+pub fn list_bookmarks(path: &Path) -> Result<Vec<BookmarkItem>> {
+    let doc = Document::load(path)?;
+    let pages = doc.get_pages();
+    let total_pages = pages.len() as u32;
+    Ok(list_bookmarks_from_doc(&doc, total_pages, &pages))
 }
 
 #[derive(Debug, Clone)]
@@ -1239,6 +1251,155 @@ pub fn burst_pdf(input: &Path, pages_per_chunk: u32, output_dir: &Path) -> Resul
         outputs.push(out_path);
         start = end + 1;
         chunk_idx += 1;
+    }
+
+    Ok(outputs)
+}
+
+fn sanitize_bookmark_filename(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len().min(60));
+    let mut last_sep = false;
+    for ch in raw.chars() {
+        if ch.is_control() || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+            if !last_sep && !out.is_empty() {
+                out.push('_');
+                last_sep = true;
+            }
+            continue;
+        }
+        if ch.is_whitespace() || ch == '_' {
+            if !last_sep && !out.is_empty() {
+                out.push('_');
+                last_sep = true;
+            }
+            continue;
+        }
+        out.push(ch);
+        last_sep = false;
+    }
+    let trimmed = out.trim_matches(|c: char| c == '_' || c == '.' || c.is_whitespace());
+    let mut truncated: String = trimmed.chars().take(60).collect();
+    truncated = truncated
+        .trim_end_matches(|c: char| c == '_' || c == '.' || c.is_whitespace())
+        .to_string();
+    if truncated.is_empty() {
+        return "section".to_string();
+    }
+    let upper = truncated.to_ascii_uppercase();
+    let is_reserved = matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    );
+    if is_reserved {
+        format!("{truncated}_section")
+    } else {
+        truncated
+    }
+}
+
+/// Split a PDF into chapter/section files using its `/Outlines` bookmarks up to `max_depth`
+/// (0 = top-level chapters only). Pages before the first bookmark are saved as `00_Front_Matter.pdf`
+/// so no pages are dropped, and duplicate bookmarks targeting the same start page are collapsed.
+pub fn split_pdf_by_bookmarks(
+    input: &Path,
+    max_depth: u32,
+    output_dir: &Path,
+) -> Result<Vec<BookmarkSplitFile>> {
+    let doc = Document::load(input)?;
+    let pages = doc.get_pages();
+    let total = pages.len() as u32;
+    if total == 0 {
+        return Err(PdfError::InvalidInput("Input PDF has no pages".into()));
+    }
+
+    let raw_bookmarks = list_bookmarks_from_doc(&doc, total, &pages);
+    let mut starts: Vec<(u32, u32, usize, String)> = raw_bookmarks
+        .into_iter()
+        .enumerate()
+        .filter_map(|(idx, bm)| {
+            if bm.depth > max_depth {
+                return None;
+            }
+            let p = bm.page_number?;
+            if p == 0 || p > total {
+                return None;
+            }
+            Some((p, bm.depth, idx, bm.title))
+        })
+        .collect();
+
+    if starts.is_empty() {
+        return Err(PdfError::InvalidInput(
+            "This PDF has no bookmarks with page destinations at the selected depth.".into(),
+        ));
+    }
+
+    starts.sort_by_key(|(page, depth, idx, _)| (*page, *depth, *idx));
+    let mut deduped: Vec<(u32, String)> = Vec::new();
+    for (page, _, _, title) in starts {
+        if deduped.last().is_some_and(|(prev_p, _)| *prev_p == page) {
+            continue;
+        }
+        deduped.push((page, title));
+    }
+
+    std::fs::create_dir_all(output_dir)?;
+
+    let mut segments: Vec<(u32, u32, u32, String)> = Vec::new();
+    if let Some((first_page, _)) = deduped.first()
+        && *first_page > 1
+    {
+        segments.push((0, 1, first_page - 1, "Front Matter".to_string()));
+    }
+    for (idx, (start, title)) in deduped.iter().enumerate() {
+        let end = deduped
+            .get(idx + 1)
+            .map(|(next_start, _)| next_start.saturating_sub(1))
+            .unwrap_or(total);
+        if *start <= end {
+            segments.push(((idx + 1) as u32, *start, end, title.clone()));
+        }
+    }
+
+    let pad_width = if segments.len() >= 100 { 3 } else { 2 };
+    let mut outputs = Vec::with_capacity(segments.len());
+    for (num, start_page, end_page, title) in segments {
+        let spec = if start_page == end_page {
+            format!("{start_page}")
+        } else {
+            format!("{start_page}-{end_page}")
+        };
+        let safe = sanitize_bookmark_filename(&title);
+        let filename = format!("{num:0pad_width$}_{safe}.pdf");
+        let out_path = output_dir.join(filename);
+        split_pdf(input, &spec, &out_path)?;
+        outputs.push(BookmarkSplitFile {
+            title,
+            start_page,
+            end_page,
+            path: out_path,
+        });
     }
 
     Ok(outputs)

@@ -5,7 +5,7 @@ use pdf_core::{
     export_to_docx, export_to_html, export_to_markdown, extract_text, fill_form_fields,
     images_to_pdf, insert_blank_page, insert_image_on_page, inspect_pdf, list_bookmarks,
     list_form_fields, merge_pdfs, ocr_pdf_with_options, parse_page_ranges, preflight_audit,
-    render_page_png, sanitize_metadata, split_pdf, summarize_pdf,
+    render_page_png, sanitize_metadata, split_pdf, split_pdf_by_bookmarks, summarize_pdf,
 };
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -407,6 +407,19 @@ fn tool_definitions() -> Value {
             }
         },
         {
+            "name": "pdf_split_bookmarks",
+            "description": "Split a PDF into chapter/section PDFs based on its bookmarks (outlines).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "input": { "type": "string" },
+                    "max_depth": { "type": "integer", "minimum": 0, "default": 0 },
+                    "output_dir": { "type": "string" }
+                },
+                "required": ["input", "output_dir"]
+            }
+        },
+        {
             "name": "pdf_compress",
             "description": "Compress a PDF using light, balanced, or extreme image/stream compression.",
             "inputSchema": {
@@ -724,6 +737,17 @@ fn dispatch_tool(name: &str, args: &Value, policy: &McpSecurityPolicy) -> Result
             let output_dir = policy.check_write_dir(&get_str("output_dir")?)?;
             let parts =
                 burst_pdf(&input, pages_per_chunk, &output_dir).map_err(|e| e.to_string())?;
+            Ok(json!([{ "type": "text", "text": to_pretty_json(&parts)? }]))
+        }
+        "pdf_split_bookmarks" => {
+            let input = policy.check_read_path(&get_str("input")?)?;
+            let max_depth = args
+                .get("max_depth")
+                .and_then(Value::as_u64)
+                .unwrap_or(0) as u32;
+            let output_dir = policy.check_write_dir(&get_str("output_dir")?)?;
+            let parts = split_pdf_by_bookmarks(&input, max_depth, &output_dir)
+                .map_err(|e| e.to_string())?;
             Ok(json!([{ "type": "text", "text": to_pretty_json(&parts)? }]))
         }
         "pdf_compress" => {

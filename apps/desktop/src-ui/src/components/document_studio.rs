@@ -769,6 +769,7 @@ pub fn DocumentStudio(
     // Tool configuration parameters
     let (split_spec, set_split_spec) = signal(initial_split);
     let (burst_size, set_burst_size) = signal::<u32>(1);
+    let (bookmark_split_depth, set_bookmark_split_depth) = signal::<u32>(0);
     let (compress_preset, set_compress_preset) = signal("balanced".to_string());
     let (export_format, set_export_format) = signal("docx".to_string());
     let (password_input, set_password_input) = signal(String::new());
@@ -3013,6 +3014,29 @@ pub fn DocumentStudio(
         });
     };
 
+    let handle_split_bookmarks = move |_| {
+        let path = tab.with_untracked(|t| t.meta.file_path.clone());
+        let max_depth = bookmark_split_depth.get_untracked();
+        wasm_bindgen_futures::spawn_local(async move {
+            let Some(dir) = tauri_api::pick_output_dir().await else {
+                return;
+            };
+            set_busy.try_set(true);
+            match tauri_api::split_pdf_by_bookmarks(&path, max_depth, &dir).await {
+                Ok(files) => on_status.run((
+                    StatusKind::Ok,
+                    i18n.tf(
+                        "studio.status.split_bookmarks",
+                        "Split into {files} bookmark section(s) in {dir}",
+                        &[("files", &files.len().to_string()), ("dir", &dir)],
+                    ),
+                )),
+                Err(err) => on_status.run((StatusKind::Err, err)),
+            }
+            set_busy.try_set(false);
+        });
+    };
+
     let handle_save_organized_live = move || {
         let path = tab.with_untracked(|t| t.meta.file_path.clone());
         let transforms: Vec<PageTransform> = pages.with_untracked(|list| {
@@ -4973,6 +4997,31 @@ pub fn DocumentStudio(
                                         on:click=handle_burst
                                     >
                                         {move || i18n.t("studio.split.burst_btn", "Burst to Folder…")}
+                                    </button>
+                                    <div style="border-top:1px solid var(--border);padding-top:8px">
+                                        <label>{move || i18n.t("studio.split.bookmarks_label", "Split by Bookmarks (Chapters)")}</label>
+                                        <select
+                                            class="select"
+                                            prop:value=move || bookmark_split_depth.get().to_string()
+                                            on:change=move |ev| {
+                                                if let Ok(v) = event_target_value(&ev).parse::<u32>() {
+                                                    set_bookmark_split_depth.set(v);
+                                                }
+                                            }
+                                        >
+                                            <option value="0">{move || i18n.t("studio.split.bookmarks_top", "Top-level chapters (Depth 0)")}</option>
+                                            <option value="1">{move || i18n.t("studio.split.bookmarks_depth1", "Chapters and sections (Depth 0-1)")}</option>
+                                            <option value="2">{move || i18n.t("studio.split.bookmarks_depth2", "Up to Depth 2")}</option>
+                                            <option value="99">{move || i18n.t("studio.split.bookmarks_all", "All bookmark levels")}</option>
+                                        </select>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        class="btn"
+                                        disabled=move || busy.get()
+                                        on:click=handle_split_bookmarks
+                                    >
+                                        {move || i18n.t("studio.split.bookmarks_btn", "Split by Bookmarks…")}
                                     </button>
                                 </div>
                             }.into_any(),

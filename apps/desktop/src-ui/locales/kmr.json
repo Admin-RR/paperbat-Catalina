@@ -896,5 +896,12 @@
   "updates.title": "Nûvekirinan Kontrol Bike",
   "updates.up_to_date": "Tu li ser guhertoya herî dawî yî.",
   "updates.verified": "Kontrola checksumê rast derket. Nûvekirin dest pê dike...",
-  "updates.verifying": "SHA256SUMS.txt tê anîn..."
+  "updates.verifying": "SHA256SUMS.txt tê anîn...",
+  "studio.split.bookmarks_label": "Split by Bookmarks (Chapters)",
+  "studio.split.bookmarks_top": "Top-level chapters (Depth 0)",
+  "studio.split.bookmarks_depth1": "Chapters and sections (Depth 0-1)",
+  "studio.split.bookmarks_depth2": "Up to Depth 2",
+  "studio.split.bookmarks_all": "All bookmark levels",
+  "studio.split.bookmarks_btn": "Split by Bookmarks…",
+  "studio.status.split_bookmarks": "Split into {files} bookmark section(s) in {dir}"
 }
