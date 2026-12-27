@@ -5181,26 +5181,29 @@ pub fn DocumentStudio(
                                             placeholder="auto"
                                         />
                                         <datalist id="paperbat-ocr-lang-presets">
-                                            <option value="auto" />
-                                            <option value="eng" />
-                                            <option value="ara" />
-                                            <option value="ara+eng" />
-                                            <option value="fas" />
-                                            <option value="ckb" />
-                                            <option value="kmr" />
-                                            <option value="urd" />
-                                            <option value="fra" />
-                                            <option value="deu" />
-                                            <option value="spa" />
-                                            <option value="ind" />
-                                            <option value="vie" />
-                                            <option value="tur" />
-                                            <option value="rus" />
-                                            <option value="ukr" />
-                                            <option value="hin" />
-                                            <option value="chi_sim" />
-                                            <option value="jpn" />
-                                            <option value="kor" />
+                                            {move || {
+                                                // Installed languages only, in each
+                                                // engine's own spelling; free text
+                                                // stays possible for compounds.
+                                                let mut values = vec!["auto".to_string()];
+                                                if let Some(st) = ocr_status_info.get() {
+                                                    for group in &st.engine_languages {
+                                                        for lang in &group.languages {
+                                                            if !values.contains(lang) {
+                                                                values.push(lang.clone());
+                                                            }
+                                                        }
+                                                    }
+                                                    for lang in &st.languages {
+                                                        if !values.contains(lang) {
+                                                            values.push(lang.clone());
+                                                        }
+                                                    }
+                                                }
+                                                values.into_iter().map(|val| {
+                                                    view! { <option value=val></option> }
+                                                }).collect_view()
+                                            }}
                                         </datalist>
                                     </div>
                                     <div>

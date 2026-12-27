@@ -122,9 +122,11 @@ pub use inspect::{
     requires_password, search_text, unlock_pdf,
 };
 pub use ocr::{
-    DETECTION_MODEL_FILE, OCRS_MODELS_URL, OcrPageResult, OcrResult, OcrRunOptions, OcrStatus,
-    OcrWord, RECOGNITION_MODEL_FILE, ocr_pdf, ocr_pdf_with_options, ocr_pdf_with_progress,
-    ocr_status, parse_tesseract_tsv, parse_windows_ocr_json, resolve_ocrs_models_dir,
+    DETECTION_MODEL_FILE, OCRS_MODELS_URL, OcrEngineLanguages, OcrPageResult, OcrResult,
+    OcrRunOptions, OcrStatus, OcrWord, RECOGNITION_MODEL_FILE, ocr_engine_supports_language,
+    ocr_pdf, ocr_pdf_with_options, ocr_pdf_with_progress, ocr_status, ocr_status_with_models_dir,
+    parse_tesseract_langs, parse_tesseract_tsv, parse_windows_ocr_json, parse_windows_ocr_langs,
+    resolve_ocrs_models_dir, resolve_tesseract_language,
 };
 #[cfg(feature = "ocr")]
 pub use ocr::OcrsEngine;

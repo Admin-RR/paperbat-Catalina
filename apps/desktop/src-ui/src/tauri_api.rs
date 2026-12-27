@@ -1357,11 +1357,20 @@ pub async fn insert_blank_page(input: &str, after_page: u32, output: &str) -> Re
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OcrEngineLanguages {
+    pub engine: String,
+    pub languages: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OcrStatus {
     pub available: bool,
     pub engines: Vec<String>,
     pub default_engine: String,
     pub languages: Vec<String>,
+    /// Installed languages grouped by engine (absent in older backends).
+    #[serde(default)]
+    pub engine_languages: Vec<OcrEngineLanguages>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
