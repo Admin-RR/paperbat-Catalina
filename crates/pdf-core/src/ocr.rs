@@ -808,9 +808,9 @@ fn ocrs_supports_lang(lang: &str) -> bool {
         })
 }
 
-/// Pick the OCR engine for a request. Pure and model-free so the routing —
-/// in particular never sending a non-Latin language to the Latin-only
-/// `ocrs` model — is unit-testable without any engine installed.
+/// Pick the OCR engine for a request. Pure and model-free so the routing (in
+/// particular never sending a non-Latin language to the Latin-only `ocrs`
+/// model) is unit-testable without any engine installed.
 fn choose_ocr_engine(
     req_engine: &str,
     lang: &str,
@@ -830,7 +830,7 @@ fn choose_ocr_engine(
                 Ok("windows".to_string())
             } else if !lang_supported {
                 Err(PdfError::InvalidInput(format!(
-                    "No offline OCR engine here can read '{lang}': the built-in ocrs model recognizes Latin script only. Install tesseract-ocr with '{lang}' language data (e.g. apt install tesseract-ocr-{lang} / brew install tesseract) or, on Windows, install the matching OCR language pack."
+                    "No offline OCR engine here can read '{lang}': the built-in ocrs model recognizes Latin script only. Install tesseract-ocr with language data for '{lang}' (for example 'apt install tesseract-ocr-ara' on Debian/Ubuntu or 'brew install tesseract') or, on Windows, install the matching OCR language pack."
                 )))
             } else {
                 Err(PdfError::InvalidInput(
