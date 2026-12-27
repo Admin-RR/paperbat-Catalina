@@ -928,6 +928,7 @@ async fn cmd_ocr_pdf(
             engine: &engine,
             force: force.unwrap_or(false),
             models_dir: models_pb.as_deref(),
+            detect_orientation: false,
         };
         ocr_pdf_with_progress(
             &PathBuf::from(input),

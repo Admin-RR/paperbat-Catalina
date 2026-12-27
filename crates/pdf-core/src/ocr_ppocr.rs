@@ -80,6 +80,11 @@ const ARABIC_DICT: [&str; 747] = [
     "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹", "ﭙ", "ﭚ", "ﭪ", "ﭭ", "ﭺ", "ﭽ", "ﷲ", "﷼",
 ];
 
+/// Returns true when the optional text-line orientation model exists in `dir`.
+pub fn has_ppocr_orientation_pack(dir: &Path) -> bool {
+    dir.join(PPOCR_ORI_MODEL_FILE).is_file()
+}
+
 /// Returns true when both required Arabic PP-OCR model files exist in `dir`.
 pub fn has_ppocr_arabic_pack(dir: &Path) -> bool {
     dir.join(PPOCR_DET_MODEL_FILE).is_file() && dir.join(PPOCR_ARABIC_REC_MODEL_FILE).is_file()
@@ -132,12 +137,14 @@ pub fn ppocr_supports_lang(lang: &str) -> bool {
 use rten_tensor::{AsView, Layout};
 
 #[cfg(feature = "ocr")]
-type RecognizedSegment = (String, u32, u32);
+type RecognizedSegment = (String, u32, u32, Option<f32>);
 
 #[cfg(feature = "ocr")]
 pub struct PpOcrEngine {
     det: rten::Model,
     rec: rten::Model,
+    ori: Option<rten::Model>,
+    detect_orientation: bool,
 }
 
 #[cfg(feature = "ocr")]
@@ -159,19 +166,78 @@ impl PpOcrEngine {
         Ok(Self {
             det: load(PPOCR_DET_MODEL_FILE)?,
             rec: load(PPOCR_ARABIC_REC_MODEL_FILE)?,
+            ori: None,
+            detect_orientation: false,
         })
+    }
+
+    /// Enable per-line 180-degree orientation correction using the optional
+    /// `PP-LCNet_x0_25_textline_ori` model from the same models folder.
+    /// Off by default; enabling it without the model file is a clear error.
+    pub fn with_orientation_detection(mut self, model_dir: &Path, enabled: bool) -> Result<Self> {
+        self.detect_orientation = enabled;
+        if enabled {
+            let path = model_dir.join(PPOCR_ORI_MODEL_FILE);
+            if !path.is_file() {
+                return Err(PdfError::InvalidInput(format!(
+                    "Orientation detection was requested but {PPOCR_ORI_MODEL_FILE} is not in the OCR models folder. Download it from {PPOCR_MODELS_URL}/{PPOCR_ORI_MODEL_FILE} or disable orientation detection."
+                )));
+            }
+            self.ori = Some(rten::Model::load_file(&path).map_err(|e| {
+                PdfError::InvalidInput(format!("Could not load OCR model {}: {e}", path.display()))
+            })?);
+        }
+        Ok(self)
+    }
+
+    /// Classify a line crop as upright (`false`) or rotated 180 degrees (`true`).
+    fn line_is_rotated_180(&self, crop: &image::RgbImage) -> Result<bool> {
+        let Some(ori) = &self.ori else {
+            return Ok(false);
+        };
+        // Official preprocessing: resize to 160x80, ImageNet normalization, RGB.
+        let resized = resize_bilinear(crop, 160, 80);
+        let mean = [0.485f32, 0.456, 0.406];
+        let std = [0.229f32, 0.224, 0.225];
+        let mut data = vec![0.0f32; 3 * 160 * 80];
+        for (i, px) in resized.pixels().enumerate() {
+            for c in 0..3 {
+                data[c * 160 * 80 + i] = (px[c] as f32 / 255.0 - mean[c]) / std[c];
+            }
+        }
+        let input = rten_tensor::NdTensor::from_data([1, 3, 80, 160], data);
+        let out: rten_tensor::Tensor<f32> = ori
+            .run_one(input.into(), None)
+            .map_err(|e| PdfError::InvalidInput(format!("Arabic OCR orientation failed: {e}")))?
+            .try_into()
+            .map_err(|_| {
+                PdfError::InvalidInput("Arabic OCR orientation output is not f32".into())
+            })?;
+        let vals = out.to_vec();
+        if vals.len() < 2 {
+            return Err(PdfError::InvalidInput(
+                "Arabic OCR orientation output shape mismatch".into(),
+            ));
+        }
+        Ok(vals[1] > vals[0])
     }
 
     /// Recognize a full page: detect lines, quad-crop, and recognize word segments RTL.
     pub fn recognize_rgb(&self, image: &image::RgbImage) -> Result<(String, Vec<OcrWord>)> {
         let quads = self.detect_lines(image)?;
         let (img_w, img_h) = (image.width().max(1) as f32, image.height().max(1) as f32);
-        let mut lines = Vec::new();
-        let mut words = Vec::new();
+        let mut lines: Vec<(String, Vec<OcrWord>)> = Vec::new();
+        let (mut rotated_lines, mut total_lines) = (0usize, 0usize);
         for quad in &quads {
             let Some(crop) = quad_crop(image, quad) else {
                 continue;
             };
+            let rotated = self.detect_orientation && self.line_is_rotated_180(&crop)?;
+            total_lines += 1;
+            if rotated {
+                rotated_lines += 1;
+            }
+            let crop = if rotated { rotate_180(&crop) } else { crop };
             let (line_text, segs) = self.recognize_line_segmented(&crop)?;
             if line_text.trim().is_empty() {
                 continue;
@@ -185,21 +251,32 @@ impl PpOcrEngine {
                 y1 = y1.max(p.1);
             }
             let crop_w = crop.width().max(1) as f32;
-            for (word, sx0, sx1) in segs {
+            let mut line_words = Vec::new();
+            for (word, sx0, sx1, confidence) in segs {
                 let wx = x0 + (x1 - x0) * (sx0 as f32 / crop_w);
                 let ww = (x1 - x0) * ((sx1 - sx0) as f32 / crop_w);
-                words.push(OcrWord {
+                line_words.push(OcrWord {
                     text: word,
                     x: (wx / img_w).clamp(0.0, 1.0),
                     y: (y0 / img_h).clamp(0.0, 1.0),
                     width: (ww.max(1.0) / img_w).clamp(0.0, 1.0),
                     height: ((y1 - y0).max(1.0) / img_h).clamp(0.0, 1.0),
-                    confidence: None,
+                    confidence,
                 });
             }
-            lines.push(line_text);
+            lines.push((line_text, line_words));
         }
-        Ok((lines.join("\n"), words))
+        // An upside-down page reads bottom-to-top once its lines are flipped.
+        if total_lines > 0 && rotated_lines * 2 > total_lines {
+            lines.reverse();
+        }
+        let text = lines
+            .iter()
+            .map(|(t, _)| t.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let words = lines.into_iter().flat_map(|(_, w)| w).collect();
+        Ok((text, words))
     }
 
     /// Run the DB text detector and return line quads sorted top to bottom.
@@ -243,8 +320,7 @@ impl PpOcrEngine {
                 p.1 *= sy;
             }
         }
-        quads.sort_by(|a, b| center_y(a).total_cmp(&center_y(b)));
-        Ok(quads)
+        Ok(order_line_quads(quads, w))
     }
 
     /// Recognize a line as right-to-left word segments and restore logical order per segment.
@@ -254,8 +330,8 @@ impl PpOcrEngine {
     ) -> Result<(String, Vec<RecognizedSegment>)> {
         let segs = word_segments(crop);
         if segs.is_empty() {
-            let text = self.recognize_crop(crop)?;
-            return Ok((text.clone(), vec![(text, 0, crop.width())]));
+            let (text, confidence) = self.recognize_crop(crop)?;
+            return Ok((text.clone(), vec![(text, 0, crop.width(), confidence)]));
         }
         let mut words = Vec::new();
         for &(x0, x1) in segs.iter().rev() {
@@ -267,10 +343,10 @@ impl PpOcrEngine {
                 continue;
             }
             let sub = trim_vertical_whitespace(&sub);
-            let word = self.recognize_crop(&sub)?;
+            let (word, confidence) = self.recognize_crop(&sub)?;
             let word = word.trim().to_string();
             if !word.is_empty() {
-                words.push((word, x0, x1));
+                words.push((word, x0, x1, confidence));
             }
         }
         let text = words
@@ -282,9 +358,9 @@ impl PpOcrEngine {
     }
 
     /// Recognize one crop with the Arabic model, run CTC decoding, and convert visual to logical order.
-    fn recognize_crop(&self, crop: &image::RgbImage) -> Result<String> {
+    fn recognize_crop(&self, crop: &image::RgbImage) -> Result<(String, Option<f32>)> {
         if crop.width() == 0 || crop.height() == 0 {
-            return Ok(String::new());
+            return Ok((String::new(), None));
         }
         let nw = ((crop.width() as f32 * REC_HEIGHT as f32 / crop.height() as f32).round() as u32)
             .clamp(16, 4096);
@@ -307,14 +383,123 @@ impl PpOcrEngine {
             })?;
         let shape = out.shape().to_vec();
         let vals = out.to_vec();
-        if shape.len() != 3 || shape[1].checked_mul(shape[2]).is_none_or(|n| n > vals.len()) {
+        if shape.len() != 3
+            || shape[1]
+                .checked_mul(shape[2])
+                .is_none_or(|n| n > vals.len())
+        {
             return Err(PdfError::InvalidInput(
                 "Arabic OCR recognizer output shape mismatch".into(),
             ));
         }
         let (seq, classes) = (shape[1], shape[2]);
-        Ok(visual_to_logical(&ctc_decode(&vals, seq, classes)))
+        let (decoded, confidence) = ctc_decode_with_confidence(&vals, seq, classes);
+        Ok((visual_to_logical(&decoded), confidence))
     }
+}
+
+/// Rotate an image by 180 degrees (orientation correction for upside-down lines).
+fn rotate_180(image: &image::RgbImage) -> image::RgbImage {
+    let (w, h) = (image.width(), image.height());
+    let mut out = image::RgbImage::new(w, h);
+    for y in 0..h {
+        for x in 0..w {
+            out.put_pixel(w - 1 - x, h - 1 - y, *image.get_pixel(x, y));
+        }
+    }
+    out
+}
+
+/// Horizontal extent `(min_x, max_x)` of a quad.
+fn quad_x_range(quad: &[(f32, f32); 4]) -> (f32, f32) {
+    quad.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| {
+        (lo.min(p.0), hi.max(p.0))
+    })
+}
+
+/// Order line quads in reading order: right column first (RTL), then top to
+/// bottom. A vertical gutter no line crosses splits columns recursively;
+/// full-width lines act as separators between column blocks.
+fn order_line_quads(quads: Vec<[(f32, f32); 4]>, page_width: f32) -> Vec<[(f32, f32); 4]> {
+    if quads.len() < 2 {
+        return quads;
+    }
+    // Full-width lines (titles, rules) separate the page into horizontal bands.
+    let wide: Vec<usize> = quads
+        .iter()
+        .enumerate()
+        .filter(|(_, q)| {
+            let (lo, hi) = quad_x_range(q);
+            hi - lo > page_width * 0.7
+        })
+        .map(|(i, _)| i)
+        .collect();
+    if !wide.is_empty() && wide.len() < quads.len() {
+        let mut sorted = quads.clone();
+        sorted.sort_by(|a, b| center_y(a).total_cmp(&center_y(b)));
+        let mut out = Vec::with_capacity(sorted.len());
+        let mut band: Vec<[(f32, f32); 4]> = Vec::new();
+        for quad in sorted {
+            let (lo, hi) = quad_x_range(&quad);
+            if hi - lo > page_width * 0.7 {
+                out.extend(order_line_quads(std::mem::take(&mut band), page_width));
+                out.push(quad);
+            } else {
+                band.push(quad);
+            }
+        }
+        out.extend(order_line_quads(band, page_width));
+        return out;
+    }
+    // Find the widest vertical gutter that no line crosses.
+    let mut edges: Vec<f32> = quads
+        .iter()
+        .flat_map(|q| {
+            let (lo, hi) = quad_x_range(q);
+            [lo, hi]
+        })
+        .collect();
+    edges.sort_by(|a, b| a.total_cmp(b));
+    edges.dedup();
+    let mut best: Option<(f32, f32)> = None; // (gutter width, split x)
+    for pair in edges.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let mid = (a + b) / 2.0;
+        let crossed = quads.iter().any(|q| {
+            let (lo, hi) = quad_x_range(q);
+            lo < mid && hi > mid
+        });
+        if !crossed && b - a > page_width * 0.02 {
+            let left = quads.iter().filter(|q| quad_x_range(q).1 <= mid).count();
+            if left > 0 && left < quads.len() && best.is_none_or(|(w, _)| b - a > w) {
+                best = Some((b - a, mid));
+            }
+        }
+    }
+    if let Some((_, mid)) = best {
+        let (right, left): (Vec<_>, Vec<_>) =
+            quads.into_iter().partition(|q| quad_x_range(q).0 >= mid);
+        if !right.is_empty() && !left.is_empty() {
+            // Arabic-script pages read the right column first.
+            let mut out = order_line_quads(right, page_width);
+            out.extend(order_line_quads(left, page_width));
+            return out;
+        }
+        let mut sorted: Vec<_> = right.into_iter().chain(left).collect();
+        sorted.sort_by(|a, b| {
+            center_y(a)
+                .total_cmp(&center_y(b))
+                .then(quad_x_range(b).1.total_cmp(&quad_x_range(a).1))
+        });
+        return sorted;
+    }
+    let mut sorted = quads;
+    sorted.sort_by(|a, b| {
+        center_y(a)
+            .total_cmp(&center_y(b))
+            .then(quad_x_range(b).1.total_cmp(&quad_x_range(a).1))
+    });
+    sorted
 }
 
 /// Vertical center of a quad used to sort lines from top to bottom.
@@ -698,31 +883,40 @@ fn trim_vertical_whitespace(crop: &image::RgbImage) -> image::RgbImage {
     out
 }
 
-/// Greedy CTC decoder: drop blanks and collapse consecutive duplicate classes.
-fn ctc_decode(vals: &[f32], seq: usize, classes: usize) -> String {
+/// Greedy CTC decoder with mean per-character confidence of the kept classes.
+fn ctc_decode_with_confidence(vals: &[f32], seq: usize, classes: usize) -> (String, Option<f32>) {
     if classes == 0 || seq.checked_mul(classes).is_none_or(|n| n > vals.len()) {
-        return String::new();
+        return (String::new(), None);
     }
     let mut out = String::new();
     let mut prev: Option<usize> = None;
+    let (mut conf_sum, mut conf_n) = (0.0f32, 0u32);
     for t in 0..seq {
         let row = &vals[t * classes..(t + 1) * classes];
-        let best = row
+        let (best, &best_val) = row
             .iter()
             .enumerate()
             .max_by(|a, b| a.1.total_cmp(b.1))
-            .map(|(i, _)| i)
-            .unwrap_or(0);
+            .unwrap_or((0, &0.0));
         if Some(best) != prev && best != 0 {
             if best <= ARABIC_DICT.len() {
                 out.push_str(ARABIC_DICT[best - 1]);
             } else {
                 out.push(' ');
             }
+            conf_sum += best_val.clamp(0.0, 1.0);
+            conf_n += 1;
         }
         prev = Some(best);
     }
-    out
+    let confidence = (conf_n > 0).then(|| conf_sum / conf_n as f32);
+    (out, confidence)
+}
+
+/// Greedy CTC decoder: drop blanks and collapse consecutive duplicate classes.
+#[cfg(test)]
+fn ctc_decode(vals: &[f32], seq: usize, classes: usize) -> String {
+    ctc_decode_with_confidence(vals, seq, classes).0
 }
 
 fn is_ltr_core_char(c: char) -> bool {
@@ -903,6 +1097,60 @@ mod tests {
         assert_eq!(crop_columns(&valid, 15, 10).width(), 0);
     }
 
+    #[test]
+    fn reading_order_right_column_first_and_title_band() {
+        let quad = |x0: f32, y0: f32, x1: f32, y1: f32| [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+        // Two columns interleaved by y: right column must come first (RTL).
+        let lines = vec![
+            quad(60.0, 100.0, 460.0, 140.0),  // left 1
+            quad(540.0, 110.0, 940.0, 150.0), // right 1
+            quad(60.0, 200.0, 460.0, 240.0),  // left 2
+            quad(540.0, 210.0, 940.0, 250.0), // right 2
+        ];
+        let ordered = order_line_quads(lines, 1000.0);
+        let xs: Vec<f32> = ordered.iter().map(|q| q[0].0).collect();
+        assert_eq!(xs, vec![540.0, 540.0, 60.0, 60.0]);
+        // A full-width title stays first, columns below it still right-first.
+        let lines = vec![
+            quad(60.0, 300.0, 460.0, 340.0),
+            quad(540.0, 310.0, 940.0, 350.0),
+            quad(100.0, 50.0, 900.0, 100.0),
+        ];
+        let ordered = order_line_quads(lines, 1000.0);
+        assert_eq!(ordered[0][0].1, 50.0);
+        assert_eq!(ordered[1][0].0, 540.0);
+        assert_eq!(ordered[2][0].0, 60.0);
+        // Single column stays top to bottom.
+        let lines = vec![
+            quad(100.0, 300.0, 900.0, 340.0),
+            quad(100.0, 100.0, 900.0, 140.0),
+        ];
+        let ordered = order_line_quads(lines, 1000.0);
+        assert_eq!(ordered[0][0].1, 100.0);
+    }
+
+    #[test]
+    fn ctc_confidence_is_mean_of_kept_classes() {
+        let classes = 749;
+        let mut vals = vec![0.0f32; 3 * classes];
+        vals[1] = 0.8;
+        vals[classes + 2] = 0.6;
+        vals[2 * classes] = 0.99; // blank, not counted
+        let (text, conf) = ctc_decode_with_confidence(&vals, 3, classes);
+        assert_eq!(text.chars().count(), 2);
+        assert!((conf.unwrap() - 0.7).abs() < 1e-6);
+        assert_eq!(ctc_decode_with_confidence(&[], 0, 10).1, None);
+    }
+
+    #[test]
+    fn rotate_180_flips_both_axes() {
+        let mut img = image::RgbImage::from_pixel(2, 2, image::Rgb([255, 255, 255]));
+        img.put_pixel(0, 0, image::Rgb([0, 0, 0]));
+        let rotated = rotate_180(&img);
+        assert_eq!(*rotated.get_pixel(1, 1), image::Rgb([0, 0, 0]));
+        assert_eq!(*rotated.get_pixel(0, 0), image::Rgb([255, 255, 255]));
+    }
+
     /// Smoke test on a generated page when the local Arabic PP-OCR pack is provided.
     #[cfg(feature = "ocr")]
     #[test]
@@ -920,7 +1168,13 @@ mod tests {
             return;
         };
         let img = image::open(&img_path).expect("open test image").to_rgb8();
-        let engine = PpOcrEngine::load(&dir).expect("load pack");
+        let engine = PpOcrEngine::load(&dir)
+            .expect("load pack")
+            .with_orientation_detection(
+                &dir,
+                std::env::var_os("PAPERBAT_PPOCR_ORIENTATION").is_some(),
+            )
+            .expect("orientation pack");
         let (text, words) = engine.recognize_rgb(&img).expect("recognize page");
         println!(
             "PPOCR_TEXT_BEGIN\n{text}\nPPOCR_TEXT_END words={}",

@@ -43,6 +43,9 @@ pub struct OcrRunOptions<'a> {
     pub force: bool,
     /// Optional folder containing `text-detection.onnx` and `text-recognition.onnx` for `ocrs`.
     pub models_dir: Option<&'a Path>,
+    /// Correct upside-down lines with the optional PP-OCR orientation model
+    /// (`ppocr` engine only; off by default).
+    pub detect_orientation: bool,
 }
 
 /// Find the `ocrs` model directory from an explicit path, `$PAPERBAT_OCR_MODELS`, or `ocr-models`
@@ -1835,6 +1838,7 @@ pub fn ocr_pdf(
             engine,
             force: true,
             models_dir: None,
+            detect_orientation: false,
         },
     )
 }
@@ -1942,7 +1946,10 @@ where
                 crate::ocr_ppocr::PPOCR_ARABIC_REC_MODEL_FILE
             ))
         })?;
-        Some(crate::ocr_ppocr::PpOcrEngine::load(model_dir)?)
+        Some(
+            crate::ocr_ppocr::PpOcrEngine::load(model_dir)?
+                .with_orientation_detection(model_dir, opts.detect_orientation)?,
+        )
     } else {
         None
     };
@@ -2554,9 +2561,6 @@ mod tests {
         assert_eq!(groups.len(), 2);
         assert_eq!(groups[0].engine, "ocrs");
         assert_eq!(groups[1].engine, "ppocr");
-        assert_eq!(
-            groups[1].languages,
-            vec!["ara", "fas", "urd", "ckb"]
-        );
+        assert_eq!(groups[1].languages, vec!["ara", "fas", "urd", "ckb"]);
     }
 }
