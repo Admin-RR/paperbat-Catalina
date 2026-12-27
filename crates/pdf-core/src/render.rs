@@ -4,7 +4,7 @@ use hayro::{
     hayro_syntax::Pdf, render, vello_cpu::color::palette::css::WHITE,
 };
 use image::{
-    DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat, RgbImage, RgbaImage,
+    DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat, RgbImage,
     codecs::png::{CompressionType, FilterType, PngEncoder},
 };
 use serde::{Deserialize, Serialize};
@@ -104,27 +104,8 @@ fn encode_fast_rgb_png(rgb: &RgbImage) -> Result<Vec<u8>> {
     Ok(png_bytes)
 }
 
-fn pixmap_to_rgba_image(pixmap: &hayro::vello_cpu::Pixmap) -> Result<RgbaImage> {
-    let width = pixmap.width() as u32;
-    let height = pixmap.height() as u32;
-    let raw = pixmap.data_as_u8_slice();
-
-    let mut out = Vec::with_capacity(raw.len());
-    for px in raw.as_chunks::<4>().0 {
-        let a = px[3] as u32;
-        if a == 255 {
-            out.extend_from_slice(&[px[0], px[1], px[2], 255]);
-        } else {
-            let inv = 255 - a;
-            let r = (px[0] as u32 + inv).min(255) as u8;
-            let g = (px[1] as u32 + inv).min(255) as u8;
-            let b = (px[2] as u32 + inv).min(255) as u8;
-            out.extend_from_slice(&[r, g, b, 255]);
-        }
-    }
-
-    RgbaImage::from_raw(width, height, out)
-        .ok_or_else(|| PdfError::Render("Failed to construct RGBA buffer from pixmap".into()))
+pub(crate) fn encode_rgb_png(rgb: &RgbImage) -> Result<Vec<u8>> {
+    encode_fast_rgb_png(rgb)
 }
 
 pub(crate) fn parse_pdf(pdf_bytes: Vec<u8>) -> Result<Pdf> {
@@ -132,8 +113,15 @@ pub(crate) fn parse_pdf(pdf_bytes: Vec<u8>) -> Result<Pdf> {
         .map_err(|e| PdfError::Render(format!("Could not parse PDF for rendering: {e:?}")))
 }
 
-/// Render one page onto white paper. `scale` is relative to 72 DPI and clamped safely.
-pub(crate) fn render_page_rgba(pdf: &Pdf, page_1based: u32, scale: f32) -> Result<RgbaImage> {
+/// Render one page directly to RGB onto white paper reusing a parsed `Pdf` and `RenderCache`.
+/// `scale` is relative to 72 DPI and clamped safely to `0.15..=max_scale` and pixel budgets.
+pub(crate) fn render_page_rgb_from_pdf<'a>(
+    pdf: &'a Pdf,
+    cache: &RenderCache<'a>,
+    page_1based: u32,
+    scale: f32,
+    max_scale: f32,
+) -> Result<RgbImage> {
     let pages = pdf.pages();
     let total = pages.len() as u32;
     if page_1based == 0 || page_1based > total {
@@ -145,8 +133,7 @@ pub(crate) fn render_page_rgba(pdf: &Pdf, page_1based: u32, scale: f32) -> Resul
 
     let page = &pages[(page_1based - 1) as usize];
     let (pw, ph) = page.render_dimensions();
-    let eff_scale = safe_render_scale(pw, ph, scale, 0.15, 4.0);
-    let cache = RenderCache::new();
+    let eff_scale = safe_render_scale(pw, ph, scale, 0.15, max_scale);
     let interpreter_settings = InterpreterSettings::default();
     let render_settings = RenderSettings::default();
     let pixmap_settings = PixmapSettings {
@@ -157,12 +144,12 @@ pub(crate) fn render_page_rgba(pdf: &Pdf, page_1based: u32, scale: f32) -> Resul
 
     let pixmap = render(
         page,
-        &cache,
+        cache,
         &interpreter_settings,
         &render_settings,
         &pixmap_settings,
     );
-    pixmap_to_rgba_image(&pixmap)
+    pixmap_to_rgb_image(&pixmap)
 }
 
 pub fn render_page_png_from_bytes(

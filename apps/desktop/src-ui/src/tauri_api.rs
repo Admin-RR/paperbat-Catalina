@@ -1385,6 +1385,7 @@ pub async fn ocr_status() -> Result<OcrStatus, String> {
     tauri_invoke("cmd_ocr_status", &serde_json::json!({})).await
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn ocr_pdf(
     input: &str,
     output: Option<&str>,
@@ -1392,6 +1393,8 @@ pub async fn ocr_pdf(
     lang: &str,
     dpi: u32,
     engine: &str,
+    force: bool,
+    models_dir: Option<&str>,
 ) -> Result<OcrResult, String> {
     tauri_invoke(
         "cmd_ocr_pdf",
@@ -1401,7 +1404,9 @@ pub async fn ocr_pdf(
             "pages": pages,
             "lang": lang,
             "dpi": dpi,
-            "engine": engine
+            "engine": engine,
+            "force": force,
+            "models_dir": models_dir
         }),
     )
     .await

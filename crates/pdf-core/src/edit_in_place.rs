@@ -853,6 +853,7 @@ struct GraphicsState {
     tw: f32,
     tz: f32,
     ts: f32,
+    tr: i64,
     leading: f32,
     font_key: Vec<u8>,
     font_size: f32,
@@ -867,6 +868,7 @@ impl Default for GraphicsState {
             tw: 0.0,
             tz: 100.0,
             ts: 0.0,
+            tr: 0,
             leading: 14.0,
             font_key: Vec::new(),
             font_size: 12.0,
@@ -1124,6 +1126,9 @@ fn inspect_page_internal(
                     gs.ts = v;
                 }
             }
+            "Tr" => {
+                gs.tr = op.operands.first().and_then(|o| o.as_i64().ok()).unwrap_or(0);
+            }
             "TL" => {
                 if let Some(tl) = op.operands.first().and_then(num_from_obj) {
                     gs.leading = tl;
@@ -1188,7 +1193,7 @@ fn inspect_page_internal(
                 );
 
                 let combined = mat_mul(gs.ctm, tm);
-                if !measured.text.is_empty() {
+                if !measured.text.is_empty() && gs.tr != 3 {
                     let (px0, py0) = mat_point(combined, measured.vis_start_adv, gs.ts);
                     let (px1, py1) = mat_point(combined, measured.vis_end_adv, gs.ts);
                     let scale_y = combined[1].hypot(combined[3]).max(1e-4);

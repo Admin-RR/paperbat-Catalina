@@ -918,12 +918,15 @@ pub fn DocumentStudio(
     let (comment_box_size, set_comment_box_size) = signal::<u32>(init_comment_box);
     let (comment_blink, set_comment_blink) = signal::<bool>(init_comment_blink);
 
-    // Offline OCR state (Tesseract + native Windows OCR)
+    // Offline OCR state (built-in ocrs, Tesseract, and native Windows OCR)
     let (ocr_status_info, set_ocr_status_info) = signal::<Option<tauri_api::OcrStatus>>(None);
     let (ocr_lang, set_ocr_lang) = signal("auto".to_string());
+    let (ocr_engine, set_ocr_engine) = signal("auto".to_string());
     let (ocr_scope, set_ocr_scope) = signal("current".to_string());
     let (ocr_range, set_ocr_range) = signal("1".to_string());
     let (ocr_dpi, set_ocr_dpi) = signal::<u32>(220);
+    let (ocr_force, set_ocr_force) = signal(false);
+    let (ocr_progress, set_ocr_progress) = signal::<Option<(u32, u32, String)>>(None);
 
     Effect::new(move |_| {
         if active_tool.get() == Some(StudioToolId::Ocr) && ocr_status_info.with_untracked(Option::is_none) {
@@ -933,6 +936,21 @@ pub fn DocumentStudio(
                 }
             });
         }
+    });
+
+    Effect::new(move |_| {
+        tauri_api::listen_tauri_event("ocr-progress", move |payload| {
+            let page = payload.get("page").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            let total = payload.get("total").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            let eng = payload
+                .get("engine")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            if total > 0 {
+                let _ = set_ocr_progress.try_set(Some((page, total, eng)));
+            }
+        });
     });
 
     let handle_run_ocr = move |_| {
@@ -959,8 +977,11 @@ pub fn DocumentStudio(
             _ => Some(vec![cur]),
         };
         let lang = ocr_lang.get_untracked();
+        let engine = ocr_engine.get_untracked();
         let dpi = ocr_dpi.get_untracked();
+        let force = ocr_force.get_untracked();
         set_busy.set(true);
+        set_ocr_progress.set(None);
         on_status.run((
             StatusKind::Idle,
             i18n.t("studio.ocr.running", "Running offline OCR..."),
@@ -973,7 +994,9 @@ pub fn DocumentStudio(
                     target_pages.as_deref(),
                     &lang,
                     dpi,
-                    "auto",
+                    &engine,
+                    force,
+                    None,
                 )
                 .await
                 {
@@ -992,7 +1015,8 @@ pub fn DocumentStudio(
                 },
                 Err(err) => on_status.run((StatusKind::Err, err)),
             }
-            set_busy.try_set(false);
+            let _ = set_ocr_progress.try_set(None);
+            let _ = set_busy.try_set(false);
         });
     };
 
@@ -5058,18 +5082,54 @@ pub fn DocumentStudio(
                                                 st.default_engine,
                                                 st.engines.join(", ")
                                             ),
-                                            Some(_) => "No offline OCR engine detected. Install Tesseract OCR.".to_string(),
-                                            None => "Detecting offline OCR engines...".to_string(),
+                                            Some(_) => i18n.t("studio.ocr.unavailable", "No offline OCR engine detected. Install Tesseract OCR or provide ocrs models."),
+                                            None => i18n.t("studio.ocr.detecting", "Detecting offline OCR engines..."),
                                         }}
+                                    </div>
+                                    <div>
+                                        <label>{move || i18n.t("studio.ocr.engine", "OCR Engine")}</label>
+                                        <select
+                                            class="select"
+                                            prop:value=move || ocr_engine.get()
+                                            on:change=move |ev| set_ocr_engine.set(event_target_value(&ev))
+                                        >
+                                            <option value="auto">{move || i18n.t("studio.ocr.engine_auto", "Auto (recommended)")}</option>
+                                            <option value="ocrs">{move || i18n.t("studio.ocr.engine_ocrs", "Built-in (ocrs, Western Latin)")}</option>
+                                            <option value="tesseract">{move || i18n.t("studio.ocr.engine_tesseract", "Tesseract OCR")}</option>
+                                            <option value="windows">{move || i18n.t("studio.ocr.engine_windows", "Windows OCR")}</option>
+                                        </select>
                                     </div>
                                     <div>
                                         <label>{move || i18n.t("studio.ocr.lang", "Language (auto, eng, ara, fra, ind, vie...)")}</label>
                                         <input
                                             class="input"
+                                            list="paperbat-ocr-lang-presets"
                                             prop:value=move || ocr_lang.get()
                                             on:input=move |ev| set_ocr_lang.set(event_target_value(&ev))
                                             placeholder="auto"
                                         />
+                                        <datalist id="paperbat-ocr-lang-presets">
+                                            <option value="auto" />
+                                            <option value="eng" />
+                                            <option value="ara" />
+                                            <option value="ara+eng" />
+                                            <option value="fas" />
+                                            <option value="ckb" />
+                                            <option value="kmr" />
+                                            <option value="urd" />
+                                            <option value="fra" />
+                                            <option value="deu" />
+                                            <option value="spa" />
+                                            <option value="ind" />
+                                            <option value="vie" />
+                                            <option value="tur" />
+                                            <option value="rus" />
+                                            <option value="ukr" />
+                                            <option value="hin" />
+                                            <option value="chi_sim" />
+                                            <option value="jpn" />
+                                            <option value="kor" />
+                                        </datalist>
                                     </div>
                                     <div>
                                         <label>{move || i18n.t("studio.ocr.scope", "Pages")}</label>
@@ -5105,12 +5165,36 @@ pub fn DocumentStudio(
                                             <option value="200">"200 DPI (Fast)"</option>
                                             <option value="220">"220 DPI (Balanced)"</option>
                                             <option value="300">"300 DPI (Sharp)"</option>
+                                            <option value="400">"400 DPI (Ultra / Arabic & CJK)"</option>
                                         </select>
                                     </div>
+                                    <label class="settings-inline-check" style="margin-top:2px">
+                                        <input
+                                            type="checkbox"
+                                            prop:checked=move || ocr_force.get()
+                                            on:change=move |ev| set_ocr_force.set(event_target_checked(&ev))
+                                        />
+                                        <span>{move || i18n.t("studio.ocr.force", "Re-OCR pages that already have text")}</span>
+                                    </label>
+                                    <Show when=move || ocr_progress.get().is_some()>
+                                        <div style="font-size:11.5px;color:var(--blue)">
+                                            {move || ocr_progress.get().map(|(done, total, eng)| {
+                                                i18n.tf(
+                                                    "studio.ocr.progress",
+                                                    "Processing page {done} of {total} ({engine})...",
+                                                    &[
+                                                        ("done", &done.to_string()),
+                                                        ("total", &total.to_string()),
+                                                        ("engine", &eng),
+                                                    ],
+                                                )
+                                            }).unwrap_or_default()}
+                                        </div>
+                                    </Show>
                                     <button
                                         type="button"
                                         class="btn btn-primary"
-                                        disabled=move || busy.get()
+                                        disabled=move || busy.get() || ocr_status_info.get().is_some_and(|s| !s.available)
                                         on:click=handle_run_ocr
                                     >
                                         {svg_icon(IC_SEARCH, 13, "currentColor")}

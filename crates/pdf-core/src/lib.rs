@@ -122,8 +122,8 @@ pub use inspect::{
 };
 pub use ocr::{
     DETECTION_MODEL_FILE, OCRS_MODELS_URL, OcrPageResult, OcrResult, OcrRunOptions, OcrStatus,
-    OcrWord, RECOGNITION_MODEL_FILE, ocr_pdf, ocr_pdf_with_options, ocr_status,
-    parse_tesseract_tsv, parse_windows_ocr_json, resolve_ocrs_models_dir,
+    OcrWord, RECOGNITION_MODEL_FILE, ocr_pdf, ocr_pdf_with_options, ocr_pdf_with_progress,
+    ocr_status, parse_tesseract_tsv, parse_windows_ocr_json, resolve_ocrs_models_dir,
 };
 #[cfg(feature = "ocr")]
 pub use ocr::OcrsEngine;

@@ -2,6 +2,11 @@
 
 All notable changes to Paperbat are documented in this file.
 
+## Unreleased
+
+- **Searchable PDF OCR layer overhaul (`crates/pdf-core/src/ocr.rs`, `edit_in_place.rs`, `render.rs`)**: Replaced per-page OS TTF embedding with a single document-shared minimal Glyphless Type0 `Identity-H` `/ToUnicode` font (~560 bytes compressed once per PDF) so Arabic, Persian, Kurdish Sorani, Cyrillic, CJK, and mixed bidi OCR layers extract and search cleanly with zero `?` corruption and zero OS font dependency. Wrapped RTL words in `/ActualText` UTF-16BE spans, preserved inter-word spaces, fixed the double `displayed_to_user` transform and unbalanced `q`/`Q` on rotated or cropped pages, grafted Flate-compressed `/PBOcrLayer` streams without decoding original scan streams, replaced prior OCR layers on re-OCR, and skipped invisible `3 Tr` text in Edit PDF mode.
+- **OCR engine speed, accuracy, desktop `rten`, and UI/MCP improvements (`ocr.rs`, `lib.rs`, `document_studio.rs`, `mcp.rs`, `Cargo.toml`)**: Enabled pure-Rust `ocrs`/`rten` in the desktop app (keeping `rten-gemm` at `opt-level = 3` and cold crates at `opt-level = "s"` for compact installers). Parsed PDFs once with `hayro` and reused a single `RenderCache` across all pages, raised DPI cap from 288 to 400 DPI, allowed owner-password PDFs with empty user passwords, piped PNG bytes to Tesseract via `stdin` with `--dpi` and BCP-47 to traineddata mapping (zero temp PNGs on disk), batched Windows OCR into one PowerShell/WinRT invocation with strict language-pack errors and expanded BCP-47 mapping (`fas`, `ckb`, `kmr`, `urd`, `heb`, `ell`, `tha`, region tags), tightened `ocrs` language routing to core Western Latin scripts, fixed `OcrsEngine` word X-bounds, added per-page `ocr-progress` events, added engine selector, language presets, `400 DPI`, and `Re-OCR` toggle in Desktop Studio (with 9 new keys synced across all 21 locales), and updated MCP `pdf_ocr` with `ocrs`, `force`, `models_dir`, and read-only support when `output` is omitted.
+
 ## 1.1.6
 
 ### Settings, Print Current View, Pinned Tools, Windows In-Place Updates, 21 Locales, OCR Routing & Engine Fixes

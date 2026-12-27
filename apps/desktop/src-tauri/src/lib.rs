@@ -15,7 +15,8 @@ use pdf_core::{
     AddTextOptions, AppearanceLabels, BookmarkItem, CertSignOptions, CompressOptions,
     CompressPreset, CompressionReport, CropMargins, DocumentAnnotation, FormFieldInfo,
     HeaderFooterConfig, ImageExportFormat, NewIdentity, NormPoint, NormalizedRect, OcrResult,
-    OcrStatus, PageEditableContent, PageTransform, PdfError, PdfMetadata, PdfRenderCache,
+    OcrRunOptions, OcrStatus, PageEditableContent, PageTransform, PdfError, PdfMetadata,
+    PdfRenderCache,
     PdfSummary,
     PreflightReport, RgbColor, SearchHit, SignatureExtractOptions, SignatureInfo, SigningIdentity,
     SigningIdentityInfo, SigningTime, SystemFontFamily, TemplateKind, TextEditStyle,
@@ -28,7 +29,7 @@ use pdf_core::{
     extract_signature_image, extract_text, fill_form_fields, find_and_replace_text, images_to_pdf,
     insert_blank_page, insert_file_pages_after, insert_image_on_page, inspect_page_elements,
     inspect_pdf, inspect_pdf_unlocked, inspect_signatures, list_annotations, list_bookmarks, list_form_fields,
-    list_system_fonts, merge_pdfs, ocr_pdf, ocr_status, parse_page_ranges, preflight_audit,
+    list_system_fonts, merge_pdfs, ocr_pdf_with_progress, ocr_status, parse_page_ranges, preflight_audit,
     protect_pdf,
     read_image_preview_png, reorder_and_transform, replace_pdf_image,
     sanitize_metadata, search_text, sign_pdf_with_certificate, split_pdf,
@@ -902,23 +903,46 @@ async fn cmd_ocr_status() -> Result<OcrStatus, String> {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn cmd_ocr_pdf(
+    app: tauri::AppHandle,
     input: String,
     output: Option<String>,
     pages: Option<Vec<u32>>,
     lang: String,
     dpi: u32,
     engine: String,
+    force: Option<bool>,
+    models_dir: Option<String>,
 ) -> Result<OcrResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let out_pb = output.map(PathBuf::from);
-        ocr_pdf(
+        let models_pb = models_dir
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(PathBuf::from);
+        let opts = OcrRunOptions {
+            pages: pages.as_deref(),
+            lang: &lang,
+            dpi,
+            engine: &engine,
+            force: force.unwrap_or(false),
+            models_dir: models_pb.as_deref(),
+        };
+        ocr_pdf_with_progress(
             &PathBuf::from(input),
             out_pb.as_deref(),
-            pages.as_deref(),
-            &lang,
-            dpi,
-            &engine,
+            &opts,
+            |done, total, eng| {
+                let _ = app.emit(
+                    "ocr-progress",
+                    serde_json::json!({
+                        "page": done,
+                        "total": total,
+                        "engine": eng,
+                    }),
+                );
+            },
         )
     })
     .await
