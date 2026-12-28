@@ -1194,8 +1194,38 @@ pub fn summarize_pdf(path: &Path, max_points: usize) -> Result<PdfSummary> {
     })
 }
 
+/// Horizontal anchor for a deferred Unicode template text run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TemplateTextAlign {
+    Left,
+    Right,
+    Center,
+}
+
+/// One Unicode (e.g. Arabic-script) template text run, deferred until the
+/// document exists so an installed OS font can be embedded for it.
+struct TemplateUnicodeRun {
+    bold: bool,
+    size: f32,
+    anchor_x: f32,
+    y: f32,
+    color: (f32, f32, f32),
+    align: TemplateTextAlign,
+    text: String,
+}
+
+/// Left edge of a Unicode run for its anchor and measured width.
+fn unicode_anchor_x(align: TemplateTextAlign, anchor_x: f32, width: f32) -> f32 {
+    match align {
+        TemplateTextAlign::Left => anchor_x,
+        TemplateTextAlign::Right => anchor_x - width,
+        TemplateTextAlign::Center => anchor_x - width * 0.5,
+    }
+}
+
 struct TemplateCanvas {
     ops: Vec<Operation>,
+    unicode_runs: Vec<TemplateUnicodeRun>,
 }
 
 const FONT_HEL: &str = "F1";
@@ -1206,10 +1236,15 @@ const FONT_TIM_B: &str = "F5";
 const FONT_TIM_I: &str = "F6";
 const FONT_COU: &str = "F7";
 const FONT_COU_B: &str = "F8";
+const FONT_UNI: &str = "F9";
+const FONT_UNI_B: &str = "F10";
 
 impl TemplateCanvas {
     fn new() -> Self {
-        Self { ops: Vec::new() }
+        Self {
+            ops: Vec::new(),
+            unicode_runs: Vec::new(),
+        }
     }
 
     fn font_family_of(key: &str) -> (&'static str, bool) {
@@ -1605,6 +1640,143 @@ impl TemplateCanvas {
         self.text_raw(font, size, x, y, c, text, 1.15);
     }
 
+    /// Record a Unicode text run anchored at its left edge (drawn later,
+    /// once an installed OS font is embedded; see `finalize_unicode`).
+    #[allow(clippy::too_many_arguments)]
+    fn text_unicode_left(
+        &mut self,
+        bold: bool,
+        size: f32,
+        x: f32,
+        y: f32,
+        c: (f32, f32, f32),
+        text: &str,
+    ) {
+        self.unicode_runs.push(TemplateUnicodeRun {
+            bold,
+            size,
+            anchor_x: x,
+            y,
+            color: c,
+            align: TemplateTextAlign::Left,
+            text: text.to_string(),
+        });
+    }
+
+    /// Record a Unicode text run anchored at its right edge, the natural
+    /// anchor for right-to-left template text.
+    #[allow(clippy::too_many_arguments)]
+    fn text_unicode_right(
+        &mut self,
+        bold: bool,
+        size: f32,
+        x_right: f32,
+        y: f32,
+        c: (f32, f32, f32),
+        text: &str,
+    ) {
+        self.unicode_runs.push(TemplateUnicodeRun {
+            bold,
+            size,
+            anchor_x: x_right,
+            y,
+            color: c,
+            align: TemplateTextAlign::Right,
+            text: text.to_string(),
+        });
+    }
+
+    /// Record a Unicode text run centred on `cx`.
+    #[allow(clippy::too_many_arguments)]
+    fn text_unicode_center(
+        &mut self,
+        bold: bool,
+        size: f32,
+        cx: f32,
+        y: f32,
+        c: (f32, f32, f32),
+        text: &str,
+    ) {
+        self.unicode_runs.push(TemplateUnicodeRun {
+            bold,
+            size,
+            anchor_x: cx,
+            y,
+            color: c,
+            align: TemplateTextAlign::Center,
+            text: text.to_string(),
+        });
+    }
+
+    /// Embed an installed OS TrueType font (Type0 Identity-H, subsetted,
+    /// via `fonts.rs`) for every recorded Unicode run and append its glyph
+    /// operations, returning the `(resource key, font object)` pairs to add
+    /// to the page resources. No font is bundled with Paperbat: when no
+    /// installed embeddable font covers the text this returns a clear error
+    /// and nothing is written. With no Unicode runs it is a no-op, so the
+    /// existing English/LTR templates stay byte-identical.
+    fn finalize_unicode(&mut self, doc: &mut Document) -> Result<Vec<(&'static str, ObjectId)>> {
+        if self.unicode_runs.is_empty() {
+            return Ok(Vec::new());
+        }
+        let runs = std::mem::take(&mut self.unicode_runs);
+        let mut fonts = Vec::new();
+        for bold in [false, true] {
+            let group: Vec<&TemplateUnicodeRun> =
+                runs.iter().filter(|r| r.bold == bold).collect();
+            if group.is_empty() {
+                continue;
+            }
+            let key = if bold { FONT_UNI_B } else { FONT_UNI };
+            let lines: Vec<&str> = group.iter().map(|r| r.text.as_str()).collect();
+            let (type0_id, fb) = crate::fonts::build_unicode_fallback_font_obj(
+                doc,
+                &lines,
+                None,
+                bold,
+                false,
+                key.to_string(),
+            )?;
+            for (run, (glyphs, width_1000)) in group
+                .iter()
+                .zip(fb.lines.iter().zip(fb.line_widths_1000.iter()))
+            {
+                let width = width_1000 / 1000.0 * run.size;
+                let start_x = unicode_anchor_x(run.align, run.anchor_x, width);
+                self.ops.push(Operation::new("BT", vec![]));
+                self.set_fill(run.color);
+                self.ops.push(Operation::new(
+                    "Tf",
+                    vec![Object::Name(key.as_bytes().to_vec()), run.size.into()],
+                ));
+                for sg in glyphs {
+                    let gx = start_x + sg.x_offset_1000 / 1000.0 * run.size;
+                    self.ops.push(Operation::new(
+                        "Tm",
+                        vec![
+                            1.0.into(),
+                            0.0.into(),
+                            0.0.into(),
+                            1.0.into(),
+                            gx.into(),
+                            run.y.into(),
+                        ],
+                    ));
+                    self.ops.push(Operation::new(
+                        "Tj",
+                        vec![Object::String(
+                            sg.cid.to_be_bytes().to_vec(),
+                            lopdf::StringFormat::Hexadecimal,
+                        )],
+                    ));
+                }
+                self.ops.push(Operation::new("ET", vec![]));
+            }
+            fonts.push((key, type0_id));
+        }
+        Ok(fonts)
+    }
+
     fn wrap_text(&self, font: &str, size: f32, text: &str, max_w: f32) -> Vec<String> {
         let mut lines = Vec::new();
         let mut cur = String::new();
@@ -1630,6 +1802,14 @@ impl TemplateCanvas {
 
 /// Generate clean, print-grade pure-Rust PDF templates across 8 business, career, legal & event layouts.
 pub fn create_template_pdf(kind: TemplateKind, output: &Path) -> Result<()> {
+    create_template_pdf_inner(kind, output, false)
+}
+
+/// Template generation core. `unicode_sample` adds two Arabic-script runs
+/// (bold right-anchored and regular centred) through the embedded-OS-font
+/// path; it exists so Stage 1 of template localization (#56) is proven by
+/// tests before Stage 2 wires real localized strings through it.
+fn create_template_pdf_inner(kind: TemplateKind, output: &Path, unicode_sample: bool) -> Result<()> {
     let mut doc = Document::with_version("1.5");
     let pages_id = doc.new_object_id();
 
@@ -3154,6 +3334,47 @@ pub fn create_template_pdf(kind: TemplateKind, output: &Path) -> Result<()> {
         }
     }
 
+    if unicode_sample {
+        cv.text_unicode_right(
+            true,
+            16.0,
+            page_w - 48.0,
+            36.0,
+            ink,
+            "\u{0641}\u{0627}\u{062A}\u{0648}\u{0631}\u{0629} \u{0631}\u{0642}\u{0645} 2026",
+        );
+        cv.text_unicode_left(
+            false,
+            11.0,
+            48.0,
+            36.0,
+            slate,
+            "\u{0646}\u{0633}\u{062E}\u{0647} \u{0641}\u{0627}\u{0631}\u{0633}\u{06CC}",
+        );
+        cv.text_unicode_center(
+            false,
+            11.0,
+            page_w * 0.5,
+            18.0,
+            slate,
+            "\u{0634}\u{0643}\u{0631}\u{0627}\u{064B} \u{0644}\u{062A}\u{0639}\u{0627}\u{0645}\u{0644}\u{0643}\u{0645} \u{0645}\u{0639}\u{0646}\u{0627}",
+        );
+    }
+    let unicode_fonts = cv.finalize_unicode(&mut doc)?;
+    if !unicode_fonts.is_empty() {
+        let mut font_dict = dictionary! {
+            "F1" => f1, "F2" => f2, "F3" => f3, "F4" => f4,
+            "F5" => f5, "F6" => f6, "F7" => f7, "F8" => f8,
+        };
+        for (key, font_id) in unicode_fonts {
+            font_dict.set(key.as_bytes(), Object::Reference(font_id));
+        }
+        doc.objects.insert(
+            resources_id,
+            Object::Dictionary(dictionary! { "Font" => font_dict }),
+        );
+    }
+
     let content_id = doc.add_object(Stream::new(
         dictionary! {},
         Content { operations: cv.ops }.encode()?,
@@ -3187,4 +3408,71 @@ pub fn create_template_pdf(kind: TemplateKind, output: &Path) -> Result<()> {
 
     crate::save_doc_atomic(&mut doc, output)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod template_unicode_tests {
+    use super::*;
+
+    #[test]
+    fn unicode_anchor_math() {
+        assert_eq!(unicode_anchor_x(TemplateTextAlign::Left, 100.0, 40.0), 100.0);
+        assert_eq!(unicode_anchor_x(TemplateTextAlign::Right, 100.0, 40.0), 60.0);
+        assert_eq!(unicode_anchor_x(TemplateTextAlign::Center, 100.0, 40.0), 80.0);
+    }
+
+    #[test]
+    fn canvas_without_unicode_runs_finalizes_as_noop() {
+        let mut doc = Document::with_version("1.5");
+        let mut cv = TemplateCanvas::new();
+        cv.text_left(FONT_HEL, 10.0, 48.0, 700.0, (0.0, 0.0, 0.0), "Invoice");
+        let ops_before = cv.ops.len();
+        let fonts = cv.finalize_unicode(&mut doc).expect("no-op finalize");
+        assert!(fonts.is_empty());
+        assert_eq!(cv.ops.len(), ops_before);
+        assert!(doc.objects.is_empty(), "LTR path must add no objects");
+    }
+
+    #[test]
+    fn invoice_with_arabic_sample_embeds_os_font_and_extracts_logically() {
+        let dir = std::env::temp_dir().join(format!(
+            "paperbat-template-unicode-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let plain = dir.join("invoice-plain.pdf");
+        let sample = dir.join("invoice-arabic-sample.pdf");
+        create_template_pdf(TemplateKind::Invoice, &plain).expect("plain invoice");
+        match create_template_pdf_inner(TemplateKind::Invoice, &sample, true) {
+            Ok(()) => {}
+            Err(e) => {
+                // Clean fallback: no installed embeddable font covers Arabic
+                // on this machine, so generation fails clearly and writes
+                // nothing instead of emitting broken glyphs.
+                assert!(!sample.exists(), "no partial output on font failure");
+                eprintln!("skipping Arabic sample assertions: {e}");
+                return;
+            }
+        }
+        let plain_len = std::fs::metadata(&plain).expect("plain meta").len();
+        let sample_len = std::fs::metadata(&sample).expect("sample meta").len();
+        eprintln!("invoice plain={plain_len}B arabic-sample={sample_len}B");
+        assert!(sample_len > plain_len, "embedded subset font adds bytes");
+
+        let bytes = std::fs::read(&sample).expect("read sample");
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("Identity-H"), "Type0 Identity-H font embedded");
+        assert!(text.contains("ToUnicode"), "logical ToUnicode CMap embedded");
+
+        let extracted = extract_text(&sample, None).expect("extract sample text");
+        assert!(
+            extracted.contains("فاتورة"),
+            "Arabic title extracts in logical order, got: {extracted:?}"
+        );
+        assert!(
+            extracted.contains("2026"),
+            "embedded Latin digits survive bidi, got: {extracted:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
