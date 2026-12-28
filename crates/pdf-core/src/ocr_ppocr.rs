@@ -154,7 +154,9 @@ fn user_models_dir_for(
         }),
         _ => {
             let base = match xdg_data_home {
-                Some(dir) if dir.is_absolute() => Some(dir),
+                Some(dir) if dir.is_absolute() || dir.to_str().is_some_and(|s| s.starts_with('/')) => {
+                    Some(dir)
+                }
                 _ => home.map(|h| h.join(".local").join("share")),
             };
             base.map(|base| base.join("paperbat").join("ocr-models"))
@@ -1523,9 +1525,13 @@ mod tests {
         assert_eq!(user_models_dir_for("windows", None, None, None), None);
         assert_eq!(
             user_models_dir_for("macos", None, Some(PathBuf::from("/Users/a")), None),
-            Some(PathBuf::from(
-                "/Users/a/Library/Application Support/Paperbat/ocr-models"
-            ))
+            Some(
+                PathBuf::from("/Users/a")
+                    .join("Library")
+                    .join("Application Support")
+                    .join("Paperbat")
+                    .join("ocr-models")
+            )
         );
         assert_eq!(
             user_models_dir_for(
@@ -1534,7 +1540,7 @@ mod tests {
                 Some(PathBuf::from("/home/a")),
                 Some(PathBuf::from("/data"))
             ),
-            Some(PathBuf::from("/data/paperbat/ocr-models"))
+            Some(PathBuf::from("/data").join("paperbat").join("ocr-models"))
         );
         // Relative XDG_DATA_HOME is ignored per the XDG spec.
         assert_eq!(
@@ -1544,7 +1550,13 @@ mod tests {
                 Some(PathBuf::from("/home/a")),
                 Some(PathBuf::from("relative"))
             ),
-            Some(PathBuf::from("/home/a/.local/share/paperbat/ocr-models"))
+            Some(
+                PathBuf::from("/home/a")
+                    .join(".local")
+                    .join("share")
+                    .join("paperbat")
+                    .join("ocr-models")
+            )
         );
         assert_eq!(user_models_dir_for("linux", None, None, None), None);
     }
