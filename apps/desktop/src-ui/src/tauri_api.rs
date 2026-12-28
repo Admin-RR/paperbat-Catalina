@@ -1383,7 +1383,7 @@ pub struct PpocrPackFileStatus {
     pub size: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PpocrPackStatus {
     pub installed: bool,
     pub orientation_installed: bool,
@@ -1392,19 +1392,6 @@ pub struct PpocrPackStatus {
     /// Expected size of the full pack in bytes.
     pub total_bytes: u64,
     pub files: Vec<PpocrPackFileStatus>,
-}
-
-impl Default for PpocrPackStatus {
-    fn default() -> Self {
-        Self {
-            installed: false,
-            orientation_installed: false,
-            verified: false,
-            models_dir: None,
-            total_bytes: 0,
-            files: Vec::new(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
