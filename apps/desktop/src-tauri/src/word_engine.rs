@@ -339,6 +339,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn fake_exe(dir: &Path, name: &str, script: &str) -> PathBuf {

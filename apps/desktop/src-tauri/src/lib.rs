@@ -1881,10 +1881,10 @@ pub fn run() {
                         }
                         "close_to_tray" => {
                             let enabled = !CLOSE_TO_TRAY.load(Ordering::SeqCst);
-                            let updated = normalize_desktop_settings(DesktopSettings {
-                                close_to_tray: enabled,
-                                show_tray_icon: SHOW_TRAY_ICON.load(Ordering::SeqCst),
-                            });
+                            let mut current = load_desktop_settings(app);
+                            current.close_to_tray = enabled;
+                            current.show_tray_icon = SHOW_TRAY_ICON.load(Ordering::SeqCst);
+                            let updated = normalize_desktop_settings(current);
                             CLOSE_TO_TRAY.store(updated.close_to_tray, Ordering::SeqCst);
                             let _ = close_to_tray_toggle.set_checked(updated.close_to_tray);
                             save_desktop_settings(app, &updated);
