@@ -551,12 +551,10 @@
   "status.err_open_docx": "Word 문서를 열 수 없음: {err}",
   "status.opened": "{name} 열림 ({pages}페이지 · {size})",
   "status.opening_pdf": "PDF 여는 중…",
-  "status.palette": "명령 팔레트",
   "status.ready": "준비됨",
   "status.redid": "다시 실행함",
   "status.saved": "{name} 저장됨",
   "status.saved_copy": "사본 저장됨: {dest}",
-  "status.shortcuts": "단축키",
   "status.signature_broken": "{label} - 이 변경으로 디지털 서명이 무효화됩니다. Ctrl+Z로 되돌리세요.",
   "status.signed_saved": "서명 후 {dest}에 저장됨",
   "status.signed_unsaved": "서명되었지만 아직 저장되지 않았습니다. 원본을 유지하려면 다른 이름으로 저장하세요.",
@@ -1009,5 +1007,6 @@
   "org.select_range_placeholder": "1, 5-9, 12",
   "org.select_range_button": "선택",
   "org.select_range_title": "번호로 페이지 선택, 예: 1, 5-9, 12",
-  "org.select_range_error": "1-{total} 범위에서 1, 5-9, 12처럼 입력하세요."
+  "org.select_range_error": "1-{total} 범위에서 1, 5-9, 12처럼 입력하세요.",
+  "status.current": "{name} ({pages}페이지 · {size})"
 }

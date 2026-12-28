@@ -551,12 +551,10 @@
   "status.err_open_docx": "نەتوانرا بەڵگەنامەی Word بکرێتەوە: {err}",
   "status.opened": "{name} کرایەوە ({pages} پەڕە · {size})",
   "status.opening_pdf": "PDFەکە دەکرێتەوە…",
-  "status.palette": "پالێتی فەرمانەکان",
   "status.ready": "ئامادەیە",
   "status.redid": "دەستکارییەکە دیسان کرایەوە",
   "status.saved": "{name} پاشەکەوت کرا",
   "status.saved_copy": "کۆپییەکە بۆ {dest} پاشەکەوت کرا",
-  "status.shortcuts": "کورتەڕێکان",
   "status.signature_broken": "{label} - ئەم گۆڕانکارییە واژۆ دیجیتاڵییەکەی ناو ئەم پەڕگەیە پووچەڵ دەکاتەوە. Ctrl+Z بۆ هەڵوەشاندنەوە.",
   "status.signed_saved": "واژۆ کرا و بۆ {dest} پاشەکەوت کرا",
   "status.signed_unsaved": "واژۆ کراوە، بەڵام هێشتا پاشەکەوت نەکراوە. «وەک پاشەکەوت بکە» بەکاربهێنە بۆ ئەوەی پەڕگە ڕەسەنەکە وەک خۆی بمێنێتەوە.",
@@ -1009,5 +1007,6 @@
   "org.select_range_placeholder": "1, 5-9, 12",
   "org.select_range_button": "هەڵبژاردن",
   "org.select_range_title": "هەڵبژاردنی پەڕەکان بە ژمارە، وەک 1, 5-9, 12",
-  "org.select_range_error": "پەڕەکان بنووسە وەک 1, 5-9, 12 لە نێوان 1-{total}."
+  "org.select_range_error": "پەڕەکان بنووسە وەک 1, 5-9, 12 لە نێوان 1-{total}.",
+  "status.current": "{name} ({pages} پەڕە · {size})"
 }

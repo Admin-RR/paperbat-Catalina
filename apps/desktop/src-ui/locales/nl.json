@@ -551,12 +551,10 @@
   "status.err_open_docx": "Kan Word-document niet openen: {err}",
   "status.opened": "{name} geopend ({pages} pagina's · {size})",
   "status.opening_pdf": "PDF openen…",
-  "status.palette": "Opdrachtenpalet",
   "status.ready": "Gereed",
   "status.redid": "Bewerking herhaald",
   "status.saved": "{name} opgeslagen",
   "status.saved_copy": "Kopie opgeslagen in {dest}",
-  "status.shortcuts": "Sneltoetsen",
   "status.signature_broken": "{label} - deze wijziging maakt de digitale handtekening ongeldig. Ctrl+Z om ongedaan te maken.",
   "status.signed_saved": "Ondertekend en opgeslagen in {dest}",
   "status.signed_unsaved": "Ondertekend, maar nog niet opgeslagen. Gebruik Opslaan als om het origineel te behouden.",
@@ -1009,5 +1007,6 @@
   "org.select_range_placeholder": "1, 5-9, 12",
   "org.select_range_button": "Selecteren",
   "org.select_range_title": "Selecteer pagina's op nummer, bijv. 1, 5-9, 12",
-  "org.select_range_error": "Voer pagina's in zoals 1, 5-9, 12, binnen 1-{total}."
+  "org.select_range_error": "Voer pagina's in zoals 1, 5-9, 12, binnen 1-{total}.",
+  "status.current": "{name} ({pages} pagina's · {size})"
 }

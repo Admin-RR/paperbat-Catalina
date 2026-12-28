@@ -551,12 +551,10 @@
   "status.err_open_docx": "Word-Dokument konnte nicht geöffnet werden: {err}",
   "status.opened": "{name} geöffnet ({pages} Seiten · {size})",
   "status.opening_pdf": "PDF wird geöffnet…",
-  "status.palette": "Befehlspalette",
   "status.ready": "Bereit",
   "status.redid": "Bearbeitung wiederholt",
   "status.saved": "{name} gespeichert",
   "status.saved_copy": "Kopie gespeichert unter {dest}",
-  "status.shortcuts": "Tastenkürzel",
   "status.signature_broken": "{label} - diese Änderung macht die digitale Signatur ungültig. Strg+Z macht rückgängig.",
   "status.signed_saved": "Signiert und gespeichert unter {dest}",
   "status.signed_unsaved": "Signiert, aber noch nicht gespeichert. Mit Speichern unter bleibt das Original erhalten.",
@@ -1009,5 +1007,6 @@
   "org.select_range_placeholder": "1, 5-9, 12",
   "org.select_range_button": "Auswählen",
   "org.select_range_title": "Seiten per Nummer auswählen, z. B. 1, 5-9, 12",
-  "org.select_range_error": "Seiten wie 1, 5-9, 12 eingeben, innerhalb von 1-{total}."
+  "org.select_range_error": "Seiten wie 1, 5-9, 12 eingeben, innerhalb von 1-{total}.",
+  "status.current": "{name} ({pages} Seiten · {size})"
 }

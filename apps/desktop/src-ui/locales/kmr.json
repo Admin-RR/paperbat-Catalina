@@ -551,12 +551,10 @@
   "status.err_open_docx": "Belgeya Word nehat vekirin: {err}",
   "status.opened": "{name} hat vekirin ({pages} rûpel · {size})",
   "status.opening_pdf": "PDF tê vekirin…",
-  "status.palette": "Paleta fermanan",
   "status.ready": "Amade ye",
   "status.redid": "Guherandin dîsa hat kirin",
   "status.saved": "{name} hat tomar kirin",
   "status.saved_copy": "Kopî li {dest} hat tomar kirin",
-  "status.shortcuts": "Kurterê",
   "status.signature_broken": "{label} - ev guherandin îmzeya dîjîtal a di vî pelî de betal dike. Ctrl+Z ji bo betal kirinê.",
   "status.signed_saved": "Hat îmzekirin û li {dest} hat tomar kirin",
   "status.signed_unsaved": "Hat îmzekirin, lê hîn nehatiye tomar kirin. Ji bo ku pelê resen neguhere, \"Wekî din tomar bike\" bi kar bîne.",
@@ -1009,5 +1007,6 @@
   "org.select_range_placeholder": "1, 5-9, 12",
   "org.select_range_button": "Hilbijêre",
   "org.select_range_title": "Rûpelan bi hejmarê hilbijêre, mînak 1, 5-9, 12",
-  "org.select_range_error": "Rûpelên wek 1, 5-9, 12 di nav 1-{total} de binivîse."
+  "org.select_range_error": "Rûpelên wek 1, 5-9, 12 di nav 1-{total} de binivîse.",
+  "status.current": "{name} ({pages} rûpel · {size})"
 }

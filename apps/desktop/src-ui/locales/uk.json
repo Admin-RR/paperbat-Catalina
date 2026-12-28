@@ -551,12 +551,10 @@
   "status.err_open_docx": "Не вдалося відкрити Word: {err}",
   "status.opened": "Відкрито {name} ({pages} стор. · {size})",
   "status.opening_pdf": "Відкриття PDF…",
-  "status.palette": "Палітра команд",
   "status.ready": "Готово",
   "status.redid": "Правку повторено",
   "status.saved": "Збережено: {name}",
   "status.saved_copy": "Копію збережено до {dest}",
-  "status.shortcuts": "Клавіші",
   "status.signature_broken": "{label} - ця зміна робить цифровий підпис недійсним. Ctrl+Z для скасування.",
   "status.signed_saved": "Підписано й збережено в {dest}",
   "status.signed_unsaved": "Підписано, але ще не збережено. Використовуйте «Зберегти як», щоб зберегти оригінал.",
@@ -1009,5 +1007,6 @@
   "org.select_range_placeholder": "1, 5-9, 12",
   "org.select_range_button": "Вибрати",
   "org.select_range_title": "Вибрати сторінки за номером, напр. 1, 5-9, 12",
-  "org.select_range_error": "Введіть сторінки як 1, 5-9, 12, у межах 1-{total}."
+  "org.select_range_error": "Введіть сторінки як 1, 5-9, 12, у межах 1-{total}.",
+  "status.current": "{name} ({pages} стор. · {size})"
 }

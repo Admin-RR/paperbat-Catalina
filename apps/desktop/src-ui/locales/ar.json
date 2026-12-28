@@ -551,12 +551,10 @@
   "status.err_open_docx": "تعذّر فتح مستند Word: {err}",
   "status.opened": "تم فتح {name} ({pages} صفحة · {size})",
   "status.opening_pdf": "جارٍ فتح PDF…",
-  "status.palette": "لوحة الأوامر",
   "status.ready": "جاهز",
   "status.redid": "تمت الإعادة",
   "status.saved": "تم حفظ {name}",
   "status.saved_copy": "تم حفظ نسخة في {dest}",
-  "status.shortcuts": "الاختصارات",
   "status.signature_broken": "{label} - هذا التغيير يُبطل التوقيع الرقمي في هذا الملف. Ctrl+Z للتراجع.",
   "status.signed_saved": "وُقّع وحُفظ في {dest}",
   "status.signed_unsaved": "وُقّع، لكن لم يُحفظ بعد. استخدم «حفظ باسم» لإبقاء الملف الأصلي دون تغيير.",
@@ -1009,5 +1007,6 @@
   "org.select_range_placeholder": "1, 5-9, 12",
   "org.select_range_button": "تحديد",
   "org.select_range_title": "تحديد الصفحات برقمها، مثل 1, 5-9, 12",
-  "org.select_range_error": "أدخل صفحات مثل 1, 5-9, 12 ضمن 1-{total}."
+  "org.select_range_error": "أدخل صفحات مثل 1, 5-9, 12 ضمن 1-{total}.",
+  "status.current": "{name} ({pages} صفحة · {size})"
 }

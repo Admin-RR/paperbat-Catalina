@@ -551,12 +551,10 @@
   "status.err_open_docx": "Nie można otworzyć pliku Word: {err}",
   "status.opened": "Otwarto {name} ({pages} str. · {size})",
   "status.opening_pdf": "Otwieranie PDF…",
-  "status.palette": "Paleta poleceń",
   "status.ready": "Gotowe",
   "status.redid": "Ponowiono zmianę",
   "status.saved": "Zapisano {name}",
   "status.saved_copy": "Zapisano kopię w {dest}",
-  "status.shortcuts": "Skróty",
   "status.signature_broken": "{label} - ta zmiana unieważnia podpis cyfrowy w tym pliku. Ctrl+Z cofa zmianę.",
   "status.signed_saved": "Podpisano i zapisano w {dest}",
   "status.signed_unsaved": "Podpisano, ale jeszcze nie zapisano. Użyj Zapisz jako, aby zachować oryginał.",
@@ -1009,5 +1007,6 @@
   "org.select_range_placeholder": "1, 5-9, 12",
   "org.select_range_button": "Wybierz",
   "org.select_range_title": "Wybierz strony według numeru, np. 1, 5-9, 12",
-  "org.select_range_error": "Wpisz strony jak 1, 5-9, 12, w zakresie 1-{total}."
+  "org.select_range_error": "Wpisz strony jak 1, 5-9, 12, w zakresie 1-{total}.",
+  "status.current": "{name} ({pages} str. · {size})"
 }

@@ -551,12 +551,10 @@
   "status.err_open_docx": "Word दस्तावेज़ नहीं खुल सका: {err}",
   "status.opened": "{name} खोला गया ({pages} पृष्ठ · {size})",
   "status.opening_pdf": "PDF खुल रहा है…",
-  "status.palette": "कमांड पैलेट",
   "status.ready": "तैयार",
   "status.redid": "संपादन दोहराया गया",
   "status.saved": "{name} सहेजा गया",
   "status.saved_copy": "प्रति {dest} पर सहेजी गई",
-  "status.shortcuts": "शॉर्टकट",
   "status.signature_broken": "{label} - यह बदलाव इस फ़ाइल के डिजिटल हस्ताक्षर को अमान्य कर देता है। पूर्ववत के लिए Ctrl+Z।",
   "status.signed_saved": "हस्ताक्षरित और {dest} पर सहेजा गया",
   "status.signed_unsaved": "हस्ताक्षरित, लेकिन अभी सहेजा नहीं गया। मूल सुरक्षित रखने के लिए Save As उपयोग करें।",
@@ -1009,5 +1007,6 @@
   "org.select_range_placeholder": "1, 5-9, 12",
   "org.select_range_button": "चुनें",
   "org.select_range_title": "संख्या से पृष्ठ चुनें, जैसे 1, 5-9, 12",
-  "org.select_range_error": "1-{total} के भीतर 1, 5-9, 12 जैसे पृष्ठ दर्ज करें।"
+  "org.select_range_error": "1-{total} के भीतर 1, 5-9, 12 जैसे पृष्ठ दर्ज करें।",
+  "status.current": "{name} ({pages} पृष्ठ · {size})"
 }

@@ -551,12 +551,10 @@
   "status.err_open_docx": "Не удалось открыть Word: {err}",
   "status.opened": "Открыт {name} ({pages} стр. · {size})",
   "status.opening_pdf": "Открытие PDF…",
-  "status.palette": "Палитра команд",
   "status.ready": "Готово",
   "status.redid": "Правка повторена",
   "status.saved": "Сохранено: {name}",
   "status.saved_copy": "Копия сохранена в {dest}",
-  "status.shortcuts": "Клавиши",
   "status.signature_broken": "{label} - это изменение делает цифровую подпись недействительной. Ctrl+Z для отмены.",
   "status.signed_saved": "Подписано и сохранено в {dest}",
   "status.signed_unsaved": "Подписано, но еще не сохранено. Используйте «Сохранить как», чтобы сохранить оригинал.",
@@ -1009,5 +1007,6 @@
   "org.select_range_placeholder": "1, 5-9, 12",
   "org.select_range_button": "Выбрать",
   "org.select_range_title": "Выбрать страницы по номеру, напр. 1, 5-9, 12",
-  "org.select_range_error": "Введите страницы как 1, 5-9, 12, в пределах 1-{total}."
+  "org.select_range_error": "Введите страницы как 1, 5-9, 12, в пределах 1-{total}.",
+  "status.current": "{name} ({pages} стр. · {size})"
 }

@@ -551,12 +551,10 @@
   "status.err_open_docx": "Gagal membuka dokumen Word: {err}",
   "status.opened": "Membuka {name} ({pages} halaman · {size})",
   "status.opening_pdf": "Membuka PDF…",
-  "status.palette": "Palet Perintah",
   "status.ready": "Siap",
   "status.redid": "Perubahan diulangi",
   "status.saved": "Menyimpan {name}",
   "status.saved_copy": "Salinan disimpan ke {dest}",
-  "status.shortcuts": "Pintasan",
   "status.signature_broken": "{label} - perubahan ini membatalkan tanda tangan digital di file ini. Ctrl+Z untuk urung.",
   "status.signed_saved": "Ditandatangani dan disimpan ke {dest}",
   "status.signed_unsaved": "Ditandatangani, namun belum disimpan. Gunakan Simpan Sebagai agar file asli tetap utuh.",
@@ -1009,5 +1007,6 @@
   "org.select_range_placeholder": "1, 5-9, 12",
   "org.select_range_button": "Pilih",
   "org.select_range_title": "Pilih halaman berdasarkan nomor, mis. 1, 5-9, 12",
-  "org.select_range_error": "Masukkan halaman seperti 1, 5-9, 12, dalam 1-{total}."
+  "org.select_range_error": "Masukkan halaman seperti 1, 5-9, 12, dalam 1-{total}.",
+  "status.current": "{name} ({pages} halaman · {size})"
 }

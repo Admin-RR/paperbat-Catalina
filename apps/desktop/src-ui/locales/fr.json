@@ -551,12 +551,10 @@
   "status.err_open_docx": "Impossible d'ouvrir le document Word : {err}",
   "status.opened": "{name} ouvert ({pages} pages · {size})",
   "status.opening_pdf": "Ouverture du PDF…",
-  "status.palette": "Palette de commandes",
   "status.ready": "Prêt",
   "status.redid": "Modification rétablie",
   "status.saved": "{name} enregistré",
   "status.saved_copy": "Copie enregistrée sous {dest}",
-  "status.shortcuts": "Raccourcis",
   "status.signature_broken": "{label} - ce changement invalide la signature numérique de ce fichier. Ctrl+Z pour annuler.",
   "status.signed_saved": "Signé et enregistré dans {dest}",
   "status.signed_unsaved": "Signé, mais pas encore enregistré. Utilisez Enregistrer sous pour garder l'original intact.",
@@ -1009,5 +1007,6 @@
   "org.select_range_placeholder": "1, 5-9, 12",
   "org.select_range_button": "Sélectionner",
   "org.select_range_title": "Sélectionner des pages par numéro, ex. 1, 5-9, 12",
-  "org.select_range_error": "Saisissez des pages comme 1, 5-9, 12, dans 1-{total}."
+  "org.select_range_error": "Saisissez des pages comme 1, 5-9, 12, dans 1-{total}.",
+  "status.current": "{name} ({pages} pages · {size})"
 }

@@ -551,12 +551,10 @@
   "status.err_open_docx": "Could not open Word document: {err}",
   "status.opened": "Opened {name} ({pages} pages · {size})",
   "status.opening_pdf": "Opening PDF…",
-  "status.palette": "Command Palette",
   "status.ready": "Ready",
   "status.redid": "Redid edit",
   "status.saved": "Saved {name}",
   "status.saved_copy": "Saved copy to {dest}",
-  "status.shortcuts": "Shortcuts",
   "status.signature_broken": "{label} - this change invalidates the digital signature in this file. Ctrl+Z to undo.",
   "status.signed_saved": "Signed and saved to {dest}",
   "status.signed_unsaved": "Signed, but not saved yet. Use Save As to keep the original file unchanged.",
@@ -1009,5 +1007,6 @@
   "org.select_range_placeholder": "1, 5-9, 12",
   "org.select_range_button": "Select",
   "org.select_range_title": "Select pages by number, e.g. 1, 5-9, 12",
-  "org.select_range_error": "Enter pages like 1, 5-9, 12, within 1-{total}."
+  "org.select_range_error": "Enter pages like 1, 5-9, 12, within 1-{total}.",
+  "status.current": "{name} ({pages} pages · {size})"
 }

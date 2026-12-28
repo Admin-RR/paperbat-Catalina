@@ -551,12 +551,10 @@
   "status.err_open_docx": "سند Word باز نشد: {err}",
   "status.opened": "{name} باز شد ({pages} صفحه · {size})",
   "status.opening_pdf": "در حال باز کردن PDF…",
-  "status.palette": "پالت فرمان‌ها",
   "status.ready": "آماده",
   "status.redid": "ویرایش دوباره انجام شد",
   "status.saved": "{name} ذخیره شد",
   "status.saved_copy": "نسخه در {dest} ذخیره شد",
-  "status.shortcuts": "میان‌برها",
   "status.signature_broken": "{label} - این تغییر امضای دیجیتال این پرونده را بی‌اعتبار می‌کند. برای واگردانی Ctrl+Z را بزنید.",
   "status.signed_saved": "امضا و در {dest} ذخیره شد",
   "status.signed_unsaved": "امضا شد، اما هنوز ذخیره نشده است. برای دست‌نخورده ماندن پرونده اصلی از «ذخیره با نام» استفاده کنید.",
@@ -1009,5 +1007,6 @@
   "org.select_range_placeholder": "1, 5-9, 12",
   "org.select_range_button": "انتخاب",
   "org.select_range_title": "انتخاب صفحه‌ها با شماره، مثلاً 1, 5-9, 12",
-  "org.select_range_error": "صفحه‌هایی مانند 1, 5-9, 12 در بازهٔ 1-{total} وارد کنید."
+  "org.select_range_error": "صفحه‌هایی مانند 1, 5-9, 12 در بازهٔ 1-{total} وارد کنید.",
+  "status.current": "{name} ({pages} صفحه · {size})"
 }

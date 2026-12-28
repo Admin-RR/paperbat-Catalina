@@ -551,12 +551,10 @@
   "status.err_open_docx": "Impossibile aprire il documento Word: {err}",
   "status.opened": "Aperto {name} ({pages} pagine · {size})",
   "status.opening_pdf": "Apertura PDF…",
-  "status.palette": "Riquadro comandi",
   "status.ready": "Pronto",
   "status.redid": "Modifica ripetuta",
   "status.saved": "Salvato {name}",
   "status.saved_copy": "Copia salvata in {dest}",
-  "status.shortcuts": "Scorciatoie",
   "status.signature_broken": "{label} - questa modifica invalida la firma digitale del file. Ctrl+Z per annullare.",
   "status.signed_saved": "Firmato e salvato in {dest}",
   "status.signed_unsaved": "Firmato, ma non ancora salvato. Usa Salva con nome per mantenere intatto l'originale.",
@@ -1009,5 +1007,6 @@
   "org.select_range_placeholder": "1, 5-9, 12",
   "org.select_range_button": "Seleziona",
   "org.select_range_title": "Seleziona pagine per numero, es. 1, 5-9, 12",
-  "org.select_range_error": "Inserisci pagine come 1, 5-9, 12, entro 1-{total}."
+  "org.select_range_error": "Inserisci pagine come 1, 5-9, 12, entro 1-{total}.",
+  "status.current": "{name} ({pages} pagine · {size})"
 }
