@@ -975,5 +975,7 @@
   "org.insert_remove_file": "حذف پرونده",
   "org.insert_remove_file_aria": "حذف {file}",
   "org.insert_status_done": "{count} صفحه درج شد",
-  "org.insert_total": "{count} صفحه درج خواهد شد"
+  "org.insert_total": "{count} صفحه درج خواهد شد",
+  "settings.show_menu_bar": "نمایش نماد در نوار منو",
+  "settings.show_menu_bar_hint": "کنش‌های سریع را در بالای صفحه نگه دارید."
 }

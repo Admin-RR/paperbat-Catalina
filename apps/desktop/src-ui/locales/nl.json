@@ -975,5 +975,7 @@
   "org.insert_remove_file": "Bestand verwijderen",
   "org.insert_remove_file_aria": "{file} verwijderen",
   "org.insert_status_done": "{count} pagina('s) ingevoegd",
-  "org.insert_total": "{count} pagina('s) worden ingevoegd"
+  "org.insert_total": "{count} pagina('s) worden ingevoegd",
+  "settings.show_menu_bar": "Pictogram in de menubalk tonen",
+  "settings.show_menu_bar_hint": "Houd snelle acties bovenaan het scherm bij de hand."
 }

@@ -975,5 +975,7 @@
   "org.insert_remove_file": "ファイルを削除",
   "org.insert_remove_file_aria": "{file} を削除",
   "org.insert_status_done": "{count} ページを挿入しました",
-  "org.insert_total": "{count} ページが挿入されます"
+  "org.insert_total": "{count} ページが挿入されます",
+  "settings.show_menu_bar": "メニューバーにアイコンを表示",
+  "settings.show_menu_bar_hint": "クイック操作を画面上部に常に表示します。"
 }

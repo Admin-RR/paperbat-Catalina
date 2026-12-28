@@ -975,5 +975,7 @@
   "org.insert_remove_file": "Xóa tệp",
   "org.insert_remove_file_aria": "Xóa {file}",
   "org.insert_status_done": "Đã chèn {count} trang",
-  "org.insert_total": "{count} trang sẽ được chèn"
+  "org.insert_total": "{count} trang sẽ được chèn",
+  "settings.show_menu_bar": "Hiện biểu tượng trên thanh menu",
+  "settings.show_menu_bar_hint": "Giữ các thao tác nhanh ở đầu màn hình."
 }

@@ -975,5 +975,7 @@
   "org.insert_remove_file": "파일 제거",
   "org.insert_remove_file_aria": "{file} 제거",
   "org.insert_status_done": "{count}페이지를 삽입했습니다",
-  "org.insert_total": "{count}페이지가 삽입됩니다"
+  "org.insert_total": "{count}페이지가 삽입됩니다",
+  "settings.show_menu_bar": "메뉴 막대에 아이콘 표시",
+  "settings.show_menu_bar_hint": "빠른 작업을 화면 상단에 둡니다."
 }

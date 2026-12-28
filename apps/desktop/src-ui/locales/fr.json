@@ -975,5 +975,7 @@
   "org.insert_remove_file": "Retirer le fichier",
   "org.insert_remove_file_aria": "Retirer {file}",
   "org.insert_status_done": "{count} page(s) insérées",
-  "org.insert_total": "{count} page(s) seront insérées"
+  "org.insert_total": "{count} page(s) seront insérées",
+  "settings.show_menu_bar": "Afficher l’icône dans la barre des menus",
+  "settings.show_menu_bar_hint": "Gardez les actions rapides en haut de l’écran."
 }

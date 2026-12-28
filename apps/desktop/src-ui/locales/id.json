@@ -975,5 +975,7 @@
   "org.insert_remove_file": "Hapus file",
   "org.insert_remove_file_aria": "Hapus {file}",
   "org.insert_status_done": "{count} halaman disisipkan",
-  "org.insert_total": "{count} halaman akan disisipkan"
+  "org.insert_total": "{count} halaman akan disisipkan",
+  "settings.show_menu_bar": "Tampilkan ikon di bilah menu",
+  "settings.show_menu_bar_hint": "Simpan tindakan cepat di bagian atas layar."
 }

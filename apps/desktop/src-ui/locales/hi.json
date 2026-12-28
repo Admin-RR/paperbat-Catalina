@@ -975,5 +975,7 @@
   "org.insert_remove_file": "फ़ाइल हटाएँ",
   "org.insert_remove_file_aria": "{file} हटाएँ",
   "org.insert_status_done": "{count} पृष्ठ जोड़े गए",
-  "org.insert_total": "{count} पृष्ठ जोड़े जाएँगे"
+  "org.insert_total": "{count} पृष्ठ जोड़े जाएँगे",
+  "settings.show_menu_bar": "मेनू बार में आइकन दिखाएँ",
+  "settings.show_menu_bar_hint": "त्वरित क्रियाएँ स्क्रीन के ऊपर उपलब्ध रखें।"
 }

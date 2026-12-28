@@ -975,5 +975,7 @@
   "org.insert_remove_file": "Datei entfernen",
   "org.insert_remove_file_aria": "{file} entfernen",
   "org.insert_status_done": "{count} Seite(n) eingefügt",
-  "org.insert_total": "{count} Seite(n) werden eingefügt"
+  "org.insert_total": "{count} Seite(n) werden eingefügt",
+  "settings.show_menu_bar": "Symbol in der Menüleiste anzeigen",
+  "settings.show_menu_bar_hint": "Schnellaktionen am oberen Bildschirmrand bereithalten."
 }

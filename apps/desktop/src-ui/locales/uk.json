@@ -975,5 +975,7 @@
   "org.insert_remove_file": "Прибрати файл",
   "org.insert_remove_file_aria": "Прибрати {file}",
   "org.insert_status_done": "Вставлено сторінок: {count}",
-  "org.insert_total": "Буде вставлено сторінок: {count}"
+  "org.insert_total": "Буде вставлено сторінок: {count}",
+  "settings.show_menu_bar": "Показувати значок у рядку меню",
+  "settings.show_menu_bar_hint": "Швидкі дії завжди доступні вгорі екрана."
 }

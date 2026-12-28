@@ -975,5 +975,7 @@
   "org.insert_remove_file": "Dosyayı kaldır",
   "org.insert_remove_file_aria": "{file} kaldır",
   "org.insert_status_done": "{count} sayfa eklendi",
-  "org.insert_total": "{count} sayfa eklenecek"
+  "org.insert_total": "{count} sayfa eklenecek",
+  "settings.show_menu_bar": "Menü çubuğunda simge göster",
+  "settings.show_menu_bar_hint": "Hızlı eylemleri ekranın üst kısmında tutun."
 }

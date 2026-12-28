@@ -975,5 +975,7 @@
   "org.insert_remove_file": "Quitar archivo",
   "org.insert_remove_file_aria": "Quitar {file}",
   "org.insert_status_done": "Se insertaron {count} página(s)",
-  "org.insert_total": "Se insertarán {count} página(s)"
+  "org.insert_total": "Se insertarán {count} página(s)",
+  "settings.show_menu_bar": "Mostrar icono en la barra de menús",
+  "settings.show_menu_bar_hint": "Mantén las acciones rápidas en la parte superior de la pantalla."
 }

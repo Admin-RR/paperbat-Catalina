@@ -975,5 +975,7 @@
   "org.insert_remove_file": "إزالة الملف",
   "org.insert_remove_file_aria": "إزالة {file}",
   "org.insert_status_done": "تم إدراج {count} صفحة",
-  "org.insert_total": "سيتم إدراج {count} صفحة"
+  "org.insert_total": "سيتم إدراج {count} صفحة",
+  "settings.show_menu_bar": "إظهار الأيقونة في شريط القوائم",
+  "settings.show_menu_bar_hint": "إبقاء الإجراءات السريعة في أعلى الشاشة."
 }

@@ -975,5 +975,7 @@
   "org.insert_remove_file": "لابردنی پەڕگە",
   "org.insert_remove_file_aria": "لابردنی {file}",
   "org.insert_status_done": "{count} لاپەڕە دانرا",
-  "org.insert_total": "{count} لاپەڕە دادەنرێت"
+  "org.insert_total": "{count} لاپەڕە دادەنرێت",
+  "settings.show_menu_bar": "پیشاندانی ئایکۆن لە شریتی مێنیو",
+  "settings.show_menu_bar_hint": "کردارە خێراکان لە سەرەوەی شاشە بهێڵەوە."
 }

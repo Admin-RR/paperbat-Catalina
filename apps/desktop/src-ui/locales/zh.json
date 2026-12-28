@@ -975,5 +975,7 @@
   "org.insert_remove_file": "移除文件",
   "org.insert_remove_file_aria": "移除 {file}",
   "org.insert_status_done": "已插入 {count} 页",
-  "org.insert_total": "将插入 {count} 页"
+  "org.insert_total": "将插入 {count} 页",
+  "settings.show_menu_bar": "在菜单栏显示图标",
+  "settings.show_menu_bar_hint": "将快捷操作保留在屏幕顶部。"
 }

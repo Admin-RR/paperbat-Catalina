@@ -975,5 +975,7 @@
   "org.insert_remove_file": "Usuń plik",
   "org.insert_remove_file_aria": "Usuń {file}",
   "org.insert_status_done": "Wstawiono stron: {count}",
-  "org.insert_total": "Zostanie wstawionych stron: {count}"
+  "org.insert_total": "Zostanie wstawionych stron: {count}",
+  "settings.show_menu_bar": "Pokaż ikonę na pasku menu",
+  "settings.show_menu_bar_hint": "Zachowaj szybkie akcje u góry ekranu."
 }

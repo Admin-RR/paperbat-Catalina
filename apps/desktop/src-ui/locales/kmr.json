@@ -975,5 +975,7 @@
   "org.insert_remove_file": "Pelê rake",
   "org.insert_remove_file_aria": "{file} rake",
   "org.insert_status_done": "{count} rûpel hatin xistin",
-  "org.insert_total": "{count} rûpel dê bên xistin"
+  "org.insert_total": "{count} rûpel dê bên xistin",
+  "settings.show_menu_bar": "Îkonê di darikê menuyê de nîşan bide",
+  "settings.show_menu_bar_hint": "Çalakiyên bilez li jora ekranê bihêle."
 }
