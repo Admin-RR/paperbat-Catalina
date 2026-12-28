@@ -52,7 +52,7 @@ const SHORTCUTS: [&Shortcut; 10] = [
 ];
 
 /// Language the native menu is rendered in. Anything but Russian falls back to English.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuLang {
     En,
     Ru,
