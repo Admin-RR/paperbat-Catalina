@@ -141,8 +141,9 @@ pub use ocr_ppocr::{
     verify_ppocr_file,
 };
 pub use organize::{
-    PageTransform, insert_file_pages_after, merge_pdfs, parse_page_ranges, reorder_and_transform,
-    rotate_pages, split_pdf,
+    InsertDestination, InsertFileInfo, InsertSource, PageTransform, insert_file_pages_after,
+    insert_pages_from_files, merge_pdfs, parse_page_ranges, probe_insert_file,
+    reorder_and_transform, rotate_pages, split_pdf,
 };
 pub use pro_tools::{
     CompareReport, CropMargins, DocumentAnnotation, HeaderFooterConfig, NormPoint, PdfSummary,
