@@ -570,6 +570,10 @@ struct DragInteraction {
 const RENDER_WINDOW_RADIUS: usize = 5;
 /// Radius of retained page images around the current page (eviction hysteresis).
 const RENDER_KEEP_RADIUS: usize = 10;
+/// Pixel budget across retained page bitmaps (~192 MB decoded RGBA) so HiDPI
+/// zoomed pages cannot exceed the memory bound while normal 2x reading keeps
+/// the full sliding window.
+const MAX_RETAINED_RENDER_PIXELS: u64 = 48_000_000;
 
 // Half-open window [start, end) around anchor_pos within the unique page list.
 fn render_window_bounds(len: usize, anchor_pos: usize, radius: usize) -> (usize, usize) {
@@ -642,6 +646,54 @@ fn css_font_family(family: &str) -> &'static str {
         "serif" => "'Times New Roman', Times, Georgia, serif",
         "mono" => "'Courier New', Courier, monospace",
         _ => "Helvetica, Arial, sans-serif",
+    }
+}
+
+/// Clamp device pixel ratio to 2.0 so HiDPI / Retina displays render crisp PDF
+/// glyphs (especially fine Persian/Arabic strokes and dots) while keeping memory bounded.
+fn viewer_dpr() -> f32 {
+    web_sys::window()
+        .map(|w| w.device_pixel_ratio() as f32)
+        .filter(|d| d.is_finite() && *d > 0.0)
+        .unwrap_or(1.0)
+        .clamp(1.0, 2.0)
+}
+
+fn retained_pixels_total(map: &HashMap<u32, tauri_api::RenderedPage>) -> u64 {
+    map.values()
+        .map(|img| u64::from(img.width) * u64::from(img.height))
+        .sum()
+}
+
+/// Evict retained pages farthest from `anchor_pos` until total retained pixels
+/// fit within `max_pixels`, always keeping at least the active `anchor_src` page.
+fn evict_excess_retained_pages(
+    map: &mut HashMap<u32, tauri_api::RenderedPage>,
+    unique_pages: &[u32],
+    anchor_pos: usize,
+    anchor_src: u32,
+    max_pixels: u64,
+) {
+    let mut total = retained_pixels_total(map);
+    while total > max_pixels && map.len() > 1 {
+        let Some((&farthest_page, _)) = map
+            .iter()
+            .filter(|&(&page, _)| page != anchor_src)
+            .max_by_key(|&(&page, _)| {
+                unique_pages
+                    .iter()
+                    .position(|&p| p == page)
+                    .map(|pos| pos.abs_diff(anchor_pos))
+                    .unwrap_or(usize::MAX)
+            })
+        else {
+            break;
+        };
+        if let Some(removed) = map.remove(&farthest_page) {
+            total = total.saturating_sub(u64::from(removed.width) * u64::from(removed.height));
+        } else {
+            break;
+        }
     }
 }
 
@@ -1943,7 +1995,7 @@ pub fn DocumentStudio(
     Effect::new(move |_| {
         let path = tab.with(|t| t.meta.file_path.clone());
         let page_nums: Vec<u32> = pages.with(|list| list.iter().map(|p| p.source_page).collect());
-        let scale = zoom.get();
+        let scale = (zoom.get() * viewer_dpr()).clamp(0.15, 6.0);
         // Tracked on purpose: scrolling to another page must reprioritize.
         let anchor_idx = active_index.get();
         let my_gen = render_gen.get_value().wrapping_add(1);
@@ -1981,6 +2033,13 @@ pub fn DocumentStudio(
         };
         set_rendered_pages.update(|map| {
             map.retain(|&page, _| keep_rendered_page(&unique_pages, anchor_pos, keep_radius, page));
+            evict_excess_retained_pages(
+                map,
+                &unique_pages,
+                anchor_pos,
+                anchor_src,
+                MAX_RETAINED_RENDER_PIXELS,
+            );
         });
 
         let order: Vec<u32> = render_window_order(&unique_pages, anchor_pos, RENDER_WINDOW_RADIUS)
@@ -1992,17 +2051,37 @@ pub fn DocumentStudio(
         set_loading_page.set(order.first() == Some(&anchor_src));
 
         wasm_bindgen_futures::spawn_local(async move {
+            let mut last_page_pixels: u64 = 0;
             for pnum in order {
                 if render_gen.try_get_value() != Some(my_gen) {
                     return;
+                }
+                // At high HiDPI zoom, stop preloading farther pages once another
+                // page would exceed the retained pixel budget (center-out order
+                // guarantees closer pages are already cached).
+                if pnum != anchor_src && last_page_pixels > 0 {
+                    let cur_pixels = rendered_pages
+                        .try_with_untracked(retained_pixels_total)
+                        .unwrap_or(0);
+                    if cur_pixels.saturating_add(last_page_pixels) > MAX_RETAINED_RENDER_PIXELS {
+                        break;
+                    }
                 }
                 match tauri_api::render_page(&path, pnum, scale).await {
                     Ok(res) => {
                         if render_gen.try_get_value() != Some(my_gen) {
                             return;
                         }
+                        last_page_pixels = u64::from(res.width) * u64::from(res.height);
                         set_rendered_pages.try_update(|map| {
                             map.insert(pnum, res);
+                            evict_excess_retained_pages(
+                                map,
+                                &unique_pages,
+                                anchor_pos,
+                                anchor_src,
+                                MAX_RETAINED_RENDER_PIXELS,
+                            );
                         });
                         if pnum == anchor_src {
                             set_loading_page.try_set(false);
@@ -2088,7 +2167,7 @@ pub fn DocumentStudio(
                 {
                     continue;
                 }
-                if let Ok(t) = tauri_api::render_page(&path, p, 0.34).await {
+                if let Ok(t) = tauri_api::render_page(&path, p, (0.34 * viewer_dpr()).clamp(0.34, 1.0)).await {
                     if thumb_gen.try_get_value() != Some(my_gen) {
                         return;
                     }
