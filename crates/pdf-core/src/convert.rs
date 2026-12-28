@@ -375,12 +375,12 @@ fn xml_blocks<'a>(xml: &'a str, name: &str) -> Vec<&'a str> {
             }
         }
         // Self-closing element: an empty block.
-        if let Some(gt) = rest[at..].find('>') {
-            if rest[at..at + gt].ends_with('/') {
-                blocks.push(&rest[at..at + gt + 1]);
-                rest = &rest[at + gt + 1..];
-                continue;
-            }
+        if let Some(gt) = rest[at..].find('>')
+            && rest[at..at + gt].ends_with('/')
+        {
+            blocks.push(&rest[at..at + gt + 1]);
+            rest = &rest[at + gt + 1..];
+            continue;
         }
         let mut depth = 0usize;
         let mut scan = at;
@@ -425,6 +425,13 @@ fn xml_blocks<'a>(xml: &'a str, name: &str) -> Vec<&'a str> {
         }
     }
     blocks
+}
+
+#[derive(Clone, Copy)]
+struct LineLayout {
+    align: DocxAlign,
+    rtl: bool,
+    justify: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1280,13 +1287,16 @@ impl DocxRenderer {
         x: f32,
         width: f32,
         baseline: f32,
-        align: DocxAlign,
-        rtl: bool,
-        justify: bool,
+        layout: LineLayout,
     ) {
         if line.is_empty() {
             return;
         }
+        let LineLayout {
+            align,
+            rtl,
+            justify,
+        } = layout;
         let spaces: f32 = line.iter().skip(1).map(|(w, _)| w.size * 0.28).sum();
         let total: f32 = line.iter().map(|(_, w)| *w).sum::<f32>() + spaces;
         let extra = (width - total).max(0.0);
@@ -1449,25 +1459,27 @@ impl DocxRenderer {
                     x0
                 };
                 let line_width = if i == 0 { first_width } else { width };
-                if i == 0 {
-                    if let Some(marker) = &marker {
-                        let mw = self.word_width(marker);
-                        let marker_x = if para.rtl {
-                            x0 + width + 4.0
-                        } else {
-                            (x0 - mw - 6.0).max(self.margin_left)
-                        };
-                        self.draw_word(marker, marker_x, baseline);
-                    }
+                if i == 0
+                    && let Some(marker) = &marker
+                {
+                    let mw = self.word_width(marker);
+                    let marker_x = if para.rtl {
+                        x0 + width + 4.0
+                    } else {
+                        (x0 - mw - 6.0).max(self.margin_left)
+                    };
+                    self.draw_word(marker, marker_x, baseline);
                 }
                 self.draw_line(
                     &line,
                     line_x,
                     line_width,
                     baseline,
-                    align,
-                    para.rtl,
-                    i + 1 < line_count,
+                    LineLayout {
+                        align,
+                        rtl: para.rtl,
+                        justify: i + 1 < line_count,
+                    },
                 );
                 self.y -= leading;
             }
@@ -1584,11 +1596,17 @@ impl DocxRenderer {
 
         for row in &table.rows {
             // Lay out every cell first so the row height is known.
+            struct CellLine {
+                words: Vec<(DocxWord, f32)>,
+                layout: LineLayout,
+                size: f32,
+                leading: f32,
+            }
             struct CellLayout {
                 x: f32,
                 width: f32,
                 shade: Option<(f32, f32, f32)>,
-                lines: Vec<(Vec<(DocxWord, f32)>, DocxAlign, bool, f32, f32, bool)>,
+                lines: Vec<CellLine>,
             }
             let mut layouts: Vec<CellLayout> = Vec::new();
             let mut col = 0usize;
@@ -1629,7 +1647,16 @@ impl DocxRenderer {
                     let count = wrapped.len();
                     for (i, line) in wrapped.into_iter().enumerate() {
                         cell_height += leading;
-                        lines.push((line, align, para.rtl, size, leading, i + 1 < count));
+                        lines.push(CellLine {
+                            words: line,
+                            layout: LineLayout {
+                                align,
+                                rtl: para.rtl,
+                                justify: i + 1 < count,
+                            },
+                            size,
+                            leading,
+                        });
                     }
                 }
                 row_height = row_height.max(cell_height.max(18.0));
@@ -1678,18 +1705,16 @@ impl DocxRenderer {
             }
             for layout in layouts {
                 let mut cy = row_top - 4.0;
-                for (line, align, rtl, size, leading, justify) in &layout.lines {
-                    let baseline = cy - size;
+                for cell_line in &layout.lines {
+                    let baseline = cy - cell_line.size;
                     self.draw_line(
-                        line,
+                        &cell_line.words,
                         layout.x + 5.0,
                         (layout.width - 10.0).max(30.0),
                         baseline,
-                        *align,
-                        *rtl,
-                        *justify,
+                        cell_line.layout,
                     );
-                    cy -= leading;
+                    cy -= cell_line.leading;
                 }
             }
             self.y = row_bottom;
