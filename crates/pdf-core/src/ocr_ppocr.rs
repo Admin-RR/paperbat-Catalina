@@ -1,7 +1,9 @@
 //! PP-OCRv5 Arabic-script OCR runner inside `pdf-core` behind the `ocr` feature.
 //! Models stay optional outside the binary and are discovered from the local models folder only.
 
+#[cfg(feature = "ocr")]
 use crate::ocr::OcrWord;
+#[cfg(feature = "ocr")]
 use crate::{PdfError, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -43,13 +45,19 @@ pub const PPOCR_PACK_SIZES: &[(&str, u64)] = &[
 pub const PPOCR_PACK_TOTAL_BYTES: u64 = 13_844_919;
 
 // Detector parameters tuned on Arabic pages (BENCHMARK 2026-12-27).
+#[cfg(feature = "ocr")]
 const DET_LIMIT_SIDE_LEN: f32 = 1600.0;
+#[cfg(feature = "ocr")]
 const DET_THRESH: f32 = 0.3;
+#[cfg(feature = "ocr")]
 const DET_BOX_THRESH: f32 = 0.6;
+#[cfg(feature = "ocr")]
 const DET_UNCLIP_RATIO: f32 = 1.8;
+#[cfg(feature = "ocr")]
 const REC_HEIGHT: u32 = 48;
 
 /// Official Arabic recognition dictionary: 747 entries matching `inference.yml`.
+#[cfg(any(feature = "ocr", test))]
 const ARABIC_DICT: [&str; 747] = [
     "!", "\"", "#", "$", "%", "&", "'", "(", ")", "*", "+", ",", "-", ".", "/", "0", "1", "2", "3",
     "4", "5", "6", "7", "8", "9", ":", ";", "<", "=", ">", "?", "A", "B", "C", "D", "E", "F", "G",
@@ -605,6 +613,7 @@ impl PpOcrEngine {
 }
 
 /// Rotate an image by 180 degrees (orientation correction for upside-down lines).
+#[cfg(any(feature = "ocr", test))]
 fn rotate_180(image: &image::RgbImage) -> image::RgbImage {
     let (w, h) = (image.width(), image.height());
     let mut out = image::RgbImage::new(w, h);
@@ -617,6 +626,7 @@ fn rotate_180(image: &image::RgbImage) -> image::RgbImage {
 }
 
 /// Horizontal extent `(min_x, max_x)` of a quad.
+#[cfg(any(feature = "ocr", test))]
 fn quad_x_range(quad: &[(f32, f32); 4]) -> (f32, f32) {
     quad.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| {
         (lo.min(p.0), hi.max(p.0))
@@ -626,6 +636,7 @@ fn quad_x_range(quad: &[(f32, f32); 4]) -> (f32, f32) {
 /// Order line quads in reading order: right column first (RTL), then top to
 /// bottom. A vertical gutter no line crosses splits columns recursively;
 /// full-width lines act as separators between column blocks.
+#[cfg(any(feature = "ocr", test))]
 fn order_line_quads(quads: Vec<[(f32, f32); 4]>, page_width: f32) -> Vec<[(f32, f32); 4]> {
     if quads.len() < 2 {
         return quads;
@@ -709,11 +720,13 @@ fn order_line_quads(quads: Vec<[(f32, f32); 4]>, page_width: f32) -> Vec<[(f32, 
 }
 
 /// Vertical center of a quad used to sort lines from top to bottom.
+#[cfg(any(feature = "ocr", test))]
 fn center_y(quad: &[(f32, f32); 4]) -> f32 {
     quad.iter().map(|p| p.1).sum::<f32>() / 4.0
 }
 
 /// DB post-processing: connected components, minimum-area rectangle, and unclip expansion.
+#[cfg(feature = "ocr")]
 fn db_post_process(prob: &[f32], w: usize, h: usize) -> Vec<[(f32, f32); 4]> {
     let mut visited = vec![false; w * h];
     let mut quads = Vec::new();
@@ -771,6 +784,7 @@ fn db_post_process(prob: &[f32], w: usize, h: usize) -> Vec<[(f32, f32); 4]> {
 }
 
 /// Convex hull of component points via Andrew's monotone chain.
+#[cfg(feature = "ocr")]
 fn convex_hull(points: &[(f32, f32)]) -> Vec<(f32, f32)> {
     let mut pts: Vec<(f32, f32)> = points.to_vec();
     pts.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
@@ -802,6 +816,7 @@ fn convex_hull(points: &[(f32, f32)]) -> Vec<(f32, f32)> {
 }
 
 /// Smallest rotated bounding rectangle by rotating onto each convex hull edge.
+#[cfg(feature = "ocr")]
 fn min_area_rect(points: &[(f32, f32)]) -> Option<[(f32, f32); 4]> {
     // Subsample dense components so large pages stay fast.
     let step = (points.len() / 4000).max(1);
@@ -841,12 +856,14 @@ fn min_area_rect(points: &[(f32, f32)]) -> Option<[(f32, f32); 4]> {
 }
 
 /// Side lengths `(width, height)` of a rotated rectangle.
+#[cfg(feature = "ocr")]
 fn rect_size(rect: &[(f32, f32); 4]) -> (f32, f32) {
     let d = |a: (f32, f32), b: (f32, f32)| ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt();
     (d(rect[0], rect[1]), d(rect[1], rect[2]))
 }
 
 /// Expand a rotated rectangle outward by `dist` on every side around its center.
+#[cfg(feature = "ocr")]
 fn expand_rect(rect: &[(f32, f32); 4], dist: f32) -> [(f32, f32); 4] {
     let cx = rect.iter().map(|p| p.0).sum::<f32>() / 4.0;
     let cy = rect.iter().map(|p| p.1).sum::<f32>() / 4.0;
@@ -878,6 +895,7 @@ fn expand_rect(rect: &[(f32, f32); 4], dist: f32) -> [(f32, f32); 4] {
 
 /// Order quad corners as `[top-left, top-right, bottom-right, bottom-left]`,
 /// always returning four distinct corners even on 45-degree rotated squares.
+#[cfg(any(feature = "ocr", test))]
 fn order_quad(quad: [(f32, f32); 4]) -> [(f32, f32); 4] {
     let mut by_sum = quad;
     by_sum.sort_by(|a, b| (a.0 + a.1).total_cmp(&(b.0 + b.1)));
@@ -892,6 +910,7 @@ fn order_quad(quad: [(f32, f32); 4]) -> [(f32, f32); 4] {
 }
 
 /// Crop a tilted quad into an upright image using bilinear interpolation.
+#[cfg(any(feature = "ocr", test))]
 fn quad_crop(image: &image::RgbImage, quad: &[(f32, f32); 4]) -> Option<image::RgbImage> {
     if image.width() == 0 || image.height() == 0 {
         return None;
@@ -929,6 +948,7 @@ fn quad_crop(image: &image::RgbImage, quad: &[(f32, f32); 4]) -> Option<image::R
 }
 
 /// Sample a pixel with bilinear interpolation, clamping coordinates inside `image`.
+#[cfg(any(feature = "ocr", test))]
 fn sample_bilinear(image: &image::RgbImage, x: f32, y: f32) -> image::Rgb<u8> {
     if image.width() == 0 || image.height() == 0 {
         return image::Rgb([255, 255, 255]);
@@ -955,6 +975,7 @@ fn sample_bilinear(image: &image::RgbImage, x: f32, y: f32) -> image::Rgb<u8> {
 }
 
 /// Resize an RGB image with bilinear interpolation and no extra dependencies.
+#[cfg(feature = "ocr")]
 fn resize_bilinear(image: &image::RgbImage, nw: u32, nh: u32) -> image::RgbImage {
     if image.width() == nw && image.height() == nh {
         return image.clone();
@@ -979,6 +1000,7 @@ fn resize_bilinear(image: &image::RgbImage, nw: u32, nh: u32) -> image::RgbImage
 }
 
 /// Compute an adaptive ink threshold from the 90th-percentile background luminance.
+#[cfg(any(feature = "ocr", test))]
 fn ink_threshold(crop: &image::RgbImage) -> u32 {
     if crop.width() == 0 || crop.height() == 0 {
         return 180;
@@ -994,6 +1016,7 @@ fn ink_threshold(crop: &image::RgbImage) -> u32 {
 }
 
 /// Split a line crop into word segments using vertical projection with adaptive thresholds.
+#[cfg(any(feature = "ocr", test))]
 fn word_segments(crop: &image::RgbImage) -> Vec<(u32, u32)> {
     let (w, h) = (crop.width(), crop.height());
     if w == 0 || h == 0 {
@@ -1046,6 +1069,7 @@ fn word_segments(crop: &image::RgbImage) -> Vec<(u32, u32)> {
 }
 
 /// Crop a horizontal column slice `[x0, x1)` for a single word segment.
+#[cfg(any(feature = "ocr", test))]
 fn crop_columns(crop: &image::RgbImage, x0: u32, x1: u32) -> image::RgbImage {
     let x0 = x0.min(crop.width());
     let x1 = x1.min(crop.width());
@@ -1062,6 +1086,7 @@ fn crop_columns(crop: &image::RgbImage, x0: u32, x1: u32) -> image::RgbImage {
 }
 
 /// Trim empty vertical rows around ink since the recognizer is sensitive to tight crops.
+#[cfg(feature = "ocr")]
 fn trim_vertical_whitespace(crop: &image::RgbImage) -> image::RgbImage {
     if crop.width() == 0 || crop.height() == 0 {
         return crop.clone();
@@ -1090,6 +1115,7 @@ fn trim_vertical_whitespace(crop: &image::RgbImage) -> image::RgbImage {
 }
 
 /// Greedy CTC decoder with mean per-character confidence of the kept classes.
+#[cfg(any(feature = "ocr", test))]
 fn ctc_decode_with_confidence(vals: &[f32], seq: usize, classes: usize) -> (String, Option<f32>) {
     if classes == 0 || seq.checked_mul(classes).is_none_or(|n| n > vals.len()) {
         return (String::new(), None);
