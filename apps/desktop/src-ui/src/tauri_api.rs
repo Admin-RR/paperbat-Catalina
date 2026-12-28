@@ -1199,10 +1199,10 @@ pub async fn summarize_pdf(path: &str, max_points: usize) -> Result<PdfSummary, 
     .await
 }
 
-pub async fn create_template_pdf(kind: &str) -> Result<String, String> {
+pub async fn create_template_pdf(kind: &str, locale: &str) -> Result<String, String> {
     tauri_invoke(
         "cmd_create_template_pdf",
-        &serde_json::json!({ "kind": kind }),
+        &serde_json::json!({ "kind": kind, "locale": locale }),
     )
     .await
 }

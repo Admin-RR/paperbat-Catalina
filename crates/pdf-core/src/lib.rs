@@ -16,6 +16,7 @@ pub mod ocr_ppocr;
 pub mod organize;
 mod page;
 pub mod pro_tools;
+mod template_strings;
 pub mod protect;
 pub mod redact;
 pub mod render;
@@ -148,7 +149,7 @@ pub use organize::{
 pub use pro_tools::{
     CompareReport, CropMargins, DocumentAnnotation, HeaderFooterConfig, NormPoint, PdfSummary,
     TemplateKind, add_freehand_ink, add_header_footer_bates, add_sticky_note, compare_pdfs,
-    create_template_pdf, crop_page_to_rect, crop_pages, delete_annotation, list_annotations,
+    create_template_pdf, create_template_pdf_localized, crop_page_to_rect, crop_pages, delete_annotation, list_annotations,
     sanitize_metadata, summarize_pdf, update_annotation, update_metadata,
 };
 pub use protect::{ProtectPermissions, protect_pdf, protect_pdf_with_permissions};

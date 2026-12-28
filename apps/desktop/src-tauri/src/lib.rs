@@ -22,7 +22,7 @@ use pdf_core::{
     SigningIdentityInfo, SigningTime, SystemFontFamily, TemplateKind, TextEditStyle,
     add_freehand_ink, add_header_footer_bates, add_highlight_rect, add_redact_rect, add_stamp,
     add_sticky_note, add_text_annotation_rich, add_watermark, burst_pdf, compare_pdfs,
-    compress_pdf, create_identity_pkcs12, create_sample_pdf, create_template_pdf,
+    compress_pdf, create_identity_pkcs12, create_sample_pdf, create_template_pdf_localized,
     crop_page_to_rect, crop_pages, delete_annotation, delete_pdf_image, docx_to_pdf,
     edit_text_block_styled, export_pages_to_images, export_to_docx, export_to_html,
     export_to_markdown, extract_signature_image, extract_text, fill_form_fields,
@@ -1119,7 +1119,7 @@ async fn cmd_summarize_pdf(path: String, max_points: usize) -> Result<PdfSummary
 }
 
 #[tauri::command]
-async fn cmd_create_template_pdf(kind: TemplateKind) -> Result<String, String> {
+async fn cmd_create_template_pdf(kind: TemplateKind, locale: Option<String>) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let slug = match kind {
             TemplateKind::Invoice => "invoice",
@@ -1132,7 +1132,7 @@ async fn cmd_create_template_pdf(kind: TemplateKind) -> Result<String, String> {
             TemplateKind::Certificate => "certificate",
         };
         let out = std::env::temp_dir().join(format!("paperbat-template-{slug}.pdf"));
-        create_template_pdf(kind, &out)?;
+        create_template_pdf_localized(kind, &out, locale.as_deref().unwrap_or("en"))?;
         Ok::<_, pdf_core::PdfError>(out.to_string_lossy().to_string())
     })
     .await

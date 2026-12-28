@@ -628,8 +628,9 @@ pub fn App() -> impl IntoView {
     });
 
     let create_template_cb = Callback::new(move |kind: String| {
+        let locale = i18n.code.get_untracked();
         wasm_bindgen_futures::spawn_local(async move {
-            match tauri_api::create_template_pdf(&kind).await {
+            match tauri_api::create_template_pdf(&kind, &locale).await {
                 Ok(path) => open_path_with_tool(path, None),
                 Err(err) => set_status.set(StatusMsg {
                     kind: StatusKind::Err,
