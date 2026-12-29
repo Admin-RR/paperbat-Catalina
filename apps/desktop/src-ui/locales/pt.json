@@ -1014,5 +1014,9 @@
   "settings.word_external_engine_hint": "Desligado por padrão. Ligado, a ferramenta Word para PDF usa o seu LibreOffice ou Microsoft Word instalado e diz qual motor foi usado. Caso contrário, usa o conversor integrado.",
   "status.created_word_pdf_external": "PDF de {pages} páginas criado do documento Word com {engine}",
   "status.word_engine_fallback": " (motor integrado usado: {reason})",
-  "status.current": "{name} ({pages} páginas · {size})"
+  "status.current": "{name} ({pages} páginas · {size})",
+  "print.sides": "Lados",
+  "print.sides_one": "Um lado",
+  "print.sides_two_long": "Frente e verso (borda longa)",
+  "print.sides_two_short": "Frente e verso (borda curta)"
 }
