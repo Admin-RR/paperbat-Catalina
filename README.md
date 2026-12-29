@@ -35,8 +35,10 @@
   <img src="https://raw.githubusercontent.com/TargetZero1/paperbat/main/docs/images/paperbat-home.png" alt="Paperbat home screen showing pinned tools, offline templates, and recent PDFs" width="100%">
 </p>
 
-> [!NOTE]
-> **Privacy and downloads.** Your documents stay strictly on your machine with no accounts, no uploads, and no telemetry. Download binaries only from [GitHub Releases](https://github.com/TargetZero1/paperbat/releases/latest) and verify them against `SHA256SUMS.txt`. Windows binaries are currently unsigned while SignPath Foundation open-source code signing is under review (see [SmartScreen and antivirus warnings](#smartscreen-and-antivirus-warnings)).
+> [!WARNING]
+> **Official downloads only.** The only official source for Paperbat is [github.com/TargetZero1/paperbat/releases/latest](https://github.com/TargetZero1/paperbat/releases/latest), verified against `SHA256SUMS.txt`. Other repositories using our name or icon, including `paperbat-app/paperbat`, are **not** affiliated with or authorized by us. Official Paperbat never distributes `.7z` archives and never asks users to run PowerShell commands posted in issue comments.
+>
+> Your documents stay strictly on your machine with no accounts, no uploads, and no telemetry. Windows binaries are currently unsigned while SignPath Foundation open-source code signing is under review (see [SmartScreen and antivirus warnings](#smartscreen-and-antivirus-warnings)).
 
 <details>
 <summary><b>Table of contents</b></summary>
