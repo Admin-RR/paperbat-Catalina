@@ -159,6 +159,7 @@ impl Drop for TempDir {
     }
 }
 
+#[cfg(not(target_os = "macos"))]
 fn ps_quote(p: &Path) -> String {
     format!("'{}'", p.to_string_lossy().replace('\'', "''"))
 }
@@ -213,7 +214,7 @@ pub fn convert_external(
                 ps_quote(&tmp_pdf)
             );
             #[cfg(target_os = "macos")]
-            let mut c = {
+            let c = {
                 let script = "on run argv\n\
                     set inPath to POSIX file (item 1 of argv)\n\
                     set outPath to POSIX file (item 2 of argv)\n\
