@@ -1018,5 +1018,7 @@
   "print.sides": "Aliyan",
   "print.sides_one": "Yek alî",
   "print.sides_two_long": "Du alî (qiraxa dirêj)",
-  "print.sides_two_short": "Du alî (qiraxa kurt)"
+  "print.sides_two_short": "Du alî (qiraxa kurt)",
+  "settings.show_bottom_bar": "Barê bilez ê jêrîn nîşan bide",
+  "settings.show_bottom_bar_hint": "Barê çalakiyên bilez li binê dîmena belgeyê (Kurteya Lezgîn, PDFê Biguherîne, Mohrê Zêde Bike, Rêk Bixe, Berawird bike). Dema were veşartin, ev çalakî di amûrbar û panelên kêlekê de berdest dimînin."
 }

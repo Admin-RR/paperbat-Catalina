@@ -1018,5 +1018,7 @@
   "print.sides": "Mặt",
   "print.sides_one": "Một mặt",
   "print.sides_two_long": "Hai mặt (cạnh dài)",
-  "print.sides_two_short": "Hai mặt (cạnh ngắn)"
+  "print.sides_two_short": "Hai mặt (cạnh ngắn)",
+  "settings.show_bottom_bar": "Hiện thanh thao tác nhanh ở dưới",
+  "settings.show_bottom_bar_hint": "Thanh thao tác nhanh ở cuối khung xem tài liệu (Tóm tắt nhanh, Chỉnh sửa PDF, Thêm con dấu, Sắp xếp, So sánh). Khi ẩn, các thao tác vẫn có trong thanh công cụ và các bảng bên."
 }

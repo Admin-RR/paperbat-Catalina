@@ -1018,5 +1018,7 @@
   "print.sides": "면",
   "print.sides_one": "단면",
   "print.sides_two_long": "양면(긴 가장자리)",
-  "print.sides_two_short": "양면(짧은 가장자리)"
+  "print.sides_two_short": "양면(짧은 가장자리)",
+  "settings.show_bottom_bar": "하단 빠른 작업 표시줄 표시",
+  "settings.show_bottom_bar_hint": "문서 보기 하단의 빠른 작업 표시줄(빠른 요약, PDF 편집, 스탬프 추가, 구성, 비교). 숨겨도 각 작업은 도구 모음과 측면 패널에서 계속 사용할 수 있습니다."
 }

@@ -1018,5 +1018,7 @@
   "print.sides": "面",
   "print.sides_one": "单面",
   "print.sides_two_long": "双面（长边）",
-  "print.sides_two_short": "双面（短边）"
+  "print.sides_two_short": "双面（短边）",
+  "settings.show_bottom_bar": "显示底部快捷栏",
+  "settings.show_bottom_bar_hint": "文档视图底部的快捷操作栏（快速摘要、编辑 PDF、添加印章、整理、对比）。隐藏后，这些操作仍可通过工具栏和侧边面板使用。"
 }

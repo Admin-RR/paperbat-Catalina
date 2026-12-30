@@ -1018,5 +1018,7 @@
   "print.sides": "Caras",
   "print.sides_one": "Una cara",
   "print.sides_two_long": "Doble cara (borde largo)",
-  "print.sides_two_short": "Doble cara (borde corto)"
+  "print.sides_two_short": "Doble cara (borde corto)",
+  "settings.show_bottom_bar": "Mostrar la barra rápida inferior",
+  "settings.show_bottom_bar_hint": "Barra de acciones rápidas en la parte inferior de la vista del documento (Resumen rápido, Editar PDF, Añadir un sello, Organizar, Comparar). Sus acciones siguen disponibles en la barra de herramientas y los paneles laterales cuando se oculta."
 }

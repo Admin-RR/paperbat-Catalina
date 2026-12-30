@@ -1018,5 +1018,7 @@
   "print.sides": "Zijden",
   "print.sides_one": "Enkelzijdig",
   "print.sides_two_long": "Dubbelzijdig (lange rand)",
-  "print.sides_two_short": "Dubbelzijdig (korte rand)"
+  "print.sides_two_short": "Dubbelzijdig (korte rand)",
+  "settings.show_bottom_bar": "Onderste snelle-actiebalk tonen",
+  "settings.show_bottom_bar_hint": "Snelle-actiebalk onderaan de documentweergave (Snelle samenvatting, PDF bewerken, Stempel toevoegen, Ordenen, Vergelijken). De acties blijven beschikbaar via de werkbalk en zijpanelen wanneer de balk verborgen is."
 }

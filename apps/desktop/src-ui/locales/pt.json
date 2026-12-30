@@ -1018,5 +1018,7 @@
   "print.sides": "Lados",
   "print.sides_one": "Um lado",
   "print.sides_two_long": "Frente e verso (borda longa)",
-  "print.sides_two_short": "Frente e verso (borda curta)"
+  "print.sides_two_short": "Frente e verso (borda curta)",
+  "settings.show_bottom_bar": "Mostrar barra rápida inferior",
+  "settings.show_bottom_bar_hint": "Barra de ações rápidas na parte inferior da visualização do documento (Resumo Rápido, Editar PDF, Adicionar um Carimbo, Organizar, Comparar). As ações continuam disponíveis na barra de ferramentas e nos painéis laterais quando ocultada."
 }

@@ -1018,5 +1018,7 @@
   "print.sides": "Lati",
   "print.sides_one": "Un lato",
   "print.sides_two_long": "Fronte-retro (lato lungo)",
-  "print.sides_two_short": "Fronte-retro (lato corto)"
+  "print.sides_two_short": "Fronte-retro (lato corto)",
+  "settings.show_bottom_bar": "Mostra la barra rapida inferiore",
+  "settings.show_bottom_bar_hint": "Barra di azioni rapide in fondo alla vista del documento (Riepilogo rapido, Modifica PDF, Aggiungi un timbro, Organizza, Confronta). Le azioni restano disponibili dalla barra degli strumenti e dai pannelli laterali quando è nascosta."
 }

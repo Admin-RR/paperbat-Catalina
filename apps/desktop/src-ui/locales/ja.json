@@ -1018,5 +1018,7 @@
   "print.sides": "面",
   "print.sides_one": "片面",
   "print.sides_two_long": "両面（長辺）",
-  "print.sides_two_short": "両面（短辺）"
+  "print.sides_two_short": "両面（短辺）",
+  "settings.show_bottom_bar": "下部クイックバーを表示",
+  "settings.show_bottom_bar_hint": "ドキュメント表示の下部にあるクイック操作バー（クイック要約、PDF を編集、スタンプを追加、整理、比較）。非表示にしても、各操作はツールバーとサイドパネルから引き続き利用できます。"
 }

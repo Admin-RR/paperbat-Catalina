@@ -1018,5 +1018,7 @@
   "print.sides": "Strony",
   "print.sides_one": "Jednostronnie",
   "print.sides_two_long": "Dwustronnie (dłuższa krawędź)",
-  "print.sides_two_short": "Dwustronnie (krótsza krawędź)"
+  "print.sides_two_short": "Dwustronnie (krótsza krawędź)",
+  "settings.show_bottom_bar": "Pokaż dolny pasek szybkich akcji",
+  "settings.show_bottom_bar_hint": "Pasek szybkich działań na dole widoku dokumentu (Szybkie podsumowanie, Edytuj PDF, Dodaj pieczęć, Porządkuj, Porównaj). Po ukryciu jego działania pozostają dostępne na pasku narzędzi i w panelach bocznych."
 }

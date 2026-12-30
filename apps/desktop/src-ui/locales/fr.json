@@ -1018,5 +1018,7 @@
   "print.sides": "Recto verso",
   "print.sides_one": "Recto seul",
   "print.sides_two_long": "Recto verso (bord long)",
-  "print.sides_two_short": "Recto verso (bord court)"
+  "print.sides_two_short": "Recto verso (bord court)",
+  "settings.show_bottom_bar": "Afficher la barre rapide du bas",
+  "settings.show_bottom_bar_hint": "Barre d'actions rapides en bas de la vue du document (Résumé rapide, Modifier le PDF, Ajouter un tampon, Organiser, Comparer). Ses actions restent disponibles dans la barre d'outils et les panneaux latéraux lorsqu'elle est masquée."
 }
