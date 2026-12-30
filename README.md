@@ -38,7 +38,7 @@
 > [!WARNING]
 > **Official downloads only.** The only official source for Paperbat is [github.com/TargetZero1/paperbat/releases/latest](https://github.com/TargetZero1/paperbat/releases/latest), verified against `SHA256SUMS.txt`. Other repositories using our name or icon, including `paperbat-app/paperbat`, are **not** affiliated with or authorized by us. Official Paperbat never distributes `.7z` archives and never asks users to run PowerShell commands posted in issue comments.
 >
-> Your documents stay strictly on your machine with no accounts, no uploads, and no telemetry. Windows binaries are currently unsigned while SignPath Foundation open-source code signing is under review (see [SmartScreen and antivirus warnings](#smartscreen-and-antivirus-warnings)).
+> Your documents stay strictly on your machine with no accounts, no uploads, and no telemetry. Windows binaries are currently unsigned while SignPath Foundation open-source code signing is being set up (approved 2026-12-30; see [SmartScreen and antivirus warnings](#smartscreen-and-antivirus-warnings)).
 
 <details>
 <summary><b>Table of contents</b></summary>
@@ -93,11 +93,11 @@
 
 ### Package managers
 
-Windows Scoop bucket (live now):
+Windows Scoop (official **Extras** bucket, live now via `ScoopInstaller/Extras#19973`):
 
 ```powershell
-scoop bucket add paperbat https://github.com/TargetZero1/paperbat
-scoop install paperbat/paperbat
+scoop bucket add extras
+scoop install paperbat
 ```
 
 Windows Winget (`microsoft/winget-pkgs#517532` passed checks, awaiting moderator merge):
