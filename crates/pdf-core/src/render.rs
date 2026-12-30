@@ -1,7 +1,14 @@
 use crate::{PdfError, Result};
 use hayro::{
-    PixmapSettings, RenderCache, RenderSettings, hayro_interpret::InterpreterSettings,
-    hayro_syntax::Pdf, render, vello_cpu::color::palette::css::WHITE,
+    RenderCache, RenderSettings,
+    hayro_interpret::{InterpreterSettings, TransformExt},
+    hayro_syntax::{Pdf, page::Page},
+    kurbo::Affine,
+    render_into,
+    vello_cpu::{
+        Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit,
+        color::palette::css::WHITE,
+    },
 };
 use image::{
     DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat, RgbImage,
@@ -72,6 +79,59 @@ pub(crate) fn safe_render_scale(
     s
 }
 
+/// Round target pixel dimensions instead of truncating (`as u16`) so the rendered
+/// bitmap matches physical display pixels without 1-2 px resampling drift.
+pub(crate) fn rounded_render_dimensions(page_w: f32, page_h: f32, eff_scale: f32) -> (u16, u16) {
+    let w = if page_w.is_finite() {
+        page_w.abs().max(1.0)
+    } else {
+        595.0
+    };
+    let h = if page_h.is_finite() {
+        page_h.abs().max(1.0)
+    } else {
+        842.0
+    };
+    let s = if eff_scale.is_finite() {
+        eff_scale.max(0.0)
+    } else {
+        1.0
+    };
+    let target_w = (w * s).round().clamp(1.0, MAX_RENDER_DIM) as u16;
+    let target_h = (h * s).round().clamp(1.0, MAX_RENDER_DIM) as u16;
+    (target_w, target_h)
+}
+
+fn render_page_pixmap<'a>(page: &'a Page<'a>, cache: &RenderCache<'a>, eff_scale: f32) -> Pixmap {
+    let (pw, ph) = page.render_dimensions();
+    let (target_w, target_h) = rounded_render_dimensions(pw, ph, eff_scale);
+    let mut ctx = RenderContext::new(target_w, target_h);
+    let transform = Affine::scale_non_uniform(
+        f64::from(target_w) / f64::from(pw.max(1e-3)),
+        f64::from(target_h) / f64::from(ph.max(1e-3)),
+    ) * page.initial_transform(true).to_kurbo();
+    render_into(
+        page,
+        cache,
+        &InterpreterSettings::default(),
+        &RenderSettings::default(),
+        &mut ctx,
+        transform,
+    );
+    ctx.flush();
+
+    let mut pixmap = Pixmap::new(target_w, target_h);
+    ctx.render_with(
+        &mut pixmap,
+        &mut Resources::default(),
+        RasterizerSettings {
+            target_init: TargetInit::Clear(WHITE),
+            ..Default::default()
+        },
+    );
+    pixmap
+}
+
 fn pixmap_to_rgb_image(pixmap: &hayro::vello_cpu::Pixmap) -> Result<RgbImage> {
     let width = pixmap.width() as u32;
     let height = pixmap.height() as u32;
@@ -135,21 +195,7 @@ pub(crate) fn render_page_rgb_from_pdf<'a>(
     let page = &pages[(page_1based - 1) as usize];
     let (pw, ph) = page.render_dimensions();
     let eff_scale = safe_render_scale(pw, ph, scale, 0.15, max_scale);
-    let interpreter_settings = InterpreterSettings::default();
-    let render_settings = RenderSettings::default();
-    let pixmap_settings = PixmapSettings {
-        x_scale: eff_scale,
-        y_scale: eff_scale,
-        bg_color: WHITE,
-    };
-
-    let pixmap = render(
-        page,
-        cache,
-        &interpreter_settings,
-        &render_settings,
-        &pixmap_settings,
-    );
+    let pixmap = render_page_pixmap(page, cache, eff_scale);
     pixmap_to_rgb_image(&pixmap)
 }
 
@@ -171,20 +217,7 @@ pub fn render_page_png_from_bytes(
     let (pw, ph) = page.render_dimensions();
     let eff_scale = safe_render_scale(pw, ph, scale, 0.15, 6.0);
     let cache = RenderCache::new();
-    let interpreter_settings = InterpreterSettings::default();
-    let render_settings = RenderSettings::default();
-    let pixmap_settings = PixmapSettings {
-        x_scale: eff_scale,
-        y_scale: eff_scale,
-        bg_color: WHITE,
-    };
-    let pixmap = render(
-        page,
-        &cache,
-        &interpreter_settings,
-        &render_settings,
-        &pixmap_settings,
-    );
+    let pixmap = render_page_pixmap(page, &cache, eff_scale);
     let rgb = pixmap_to_rgb_image(&pixmap)?;
     let width = rgb.width();
     let height = rgb.height();
@@ -350,21 +383,7 @@ impl PdfRenderCache {
         let (pw, ph) = page.render_dimensions();
         let eff_scale = safe_render_scale(pw, ph, clamped_scale, 0.15, 6.0);
         let cache = RenderCache::new();
-        let interpreter_settings = InterpreterSettings::default();
-        let render_settings = RenderSettings::default();
-        let pixmap_settings = PixmapSettings {
-            x_scale: eff_scale,
-            y_scale: eff_scale,
-            bg_color: WHITE,
-        };
-
-        let pixmap = render(
-            page,
-            &cache,
-            &interpreter_settings,
-            &render_settings,
-            &pixmap_settings,
-        );
+        let pixmap = render_page_pixmap(page, &cache, eff_scale);
         let rgb = pixmap_to_rgb_image(&pixmap)?;
         let width = rgb.width();
         let height = rgb.height();
@@ -422,26 +441,13 @@ pub fn export_pages_to_images(
         .unwrap_or_else(|| "page".into());
 
     let cache = RenderCache::new();
-    let interpreter_settings = InterpreterSettings::default();
-    let render_settings = RenderSettings::default();
 
     let mut written = Vec::with_capacity(target_pages.len());
     for p in target_pages {
         let page = &all_pages[(p - 1) as usize];
         let (pw, ph) = page.render_dimensions();
         let eff_scale = safe_render_scale(pw, ph, dpi / 72.0, 0.5, 8.5);
-        let pixmap_settings = PixmapSettings {
-            x_scale: eff_scale,
-            y_scale: eff_scale,
-            bg_color: WHITE,
-        };
-        let pixmap = render(
-            page,
-            &cache,
-            &interpreter_settings,
-            &render_settings,
-            &pixmap_settings,
-        );
+        let pixmap = render_page_pixmap(page, &cache, eff_scale);
         let rgb = pixmap_to_rgb_image(&pixmap)?;
         let dyn_img = DynamicImage::ImageRgb8(rgb);
 
@@ -462,7 +468,15 @@ pub fn export_pages_to_images(
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_RENDER_DIM, MAX_RENDER_PIXELS, safe_render_scale};
+    use super::{MAX_RENDER_DIM, MAX_RENDER_PIXELS, rounded_render_dimensions, safe_render_scale};
+
+    #[test]
+    fn rounded_render_dimensions_avoids_truncation_drift() {
+        assert_eq!(rounded_render_dimensions(595.0, 842.0, 1.25), (744, 1053));
+        assert_eq!(rounded_render_dimensions(595.28, 841.89, 1.0), (595, 842));
+        assert_eq!(rounded_render_dimensions(595.28, 841.89, 1.25), (744, 1052));
+        assert_eq!(rounded_render_dimensions(0.2, 0.2, 0.5), (1, 1));
+    }
 
     #[test]
     fn safe_render_scale_keeps_dimensions_bounded() {

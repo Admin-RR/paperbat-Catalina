@@ -787,14 +787,57 @@ fn css_font_family(family: &str) -> &'static str {
     }
 }
 
-/// Clamp device pixel ratio to 2.0 so HiDPI / Retina displays render crisp PDF
+/// Clamp device pixel ratio to 3.0 so HiDPI / Retina displays render crisp PDF
 /// glyphs (especially fine Persian/Arabic strokes and dots) while keeping memory bounded.
 fn viewer_dpr() -> f32 {
     web_sys::window()
         .map(|w| w.device_pixel_ratio() as f32)
         .filter(|d| d.is_finite() && *d > 0.0)
         .unwrap_or(1.0)
-        .clamp(1.0, 2.0)
+        .clamp(1.0, 3.0)
+}
+
+/// Snap stage CSS dimensions to exact physical pixels at the active DPR.
+fn snap_stage_css_size(base_w: f32, base_h: f32, vis_zoom: f32, dpr: f32) -> (f32, f32) {
+    let d = if dpr.is_finite() {
+        dpr.clamp(1.0, 3.0)
+    } else {
+        1.0
+    };
+    (
+        (base_w * vis_zoom * d).round().max(1.0) / d,
+        (base_h * vis_zoom * d).round().max(1.0) / d,
+    )
+}
+
+/// Lock the stage to the exact 1:1 physical pixel size of the rendered bitmap
+/// when zoom has settled and page rotation is axis-aligned (0 or 180 deg).
+fn resolved_stage_css_size(
+    base_w: f32,
+    base_h: f32,
+    vis_zoom: f32,
+    settled_zoom: f32,
+    dpr: f32,
+    rot_delta: i32,
+    rendered_px: Option<(u32, u32)>,
+) -> (f32, f32) {
+    let d = if dpr.is_finite() {
+        dpr.clamp(1.0, 3.0)
+    } else {
+        1.0
+    };
+    let (snap_w, snap_h) = snap_stage_css_size(base_w, base_h, vis_zoom, d);
+    if (vis_zoom - settled_zoom).abs() < 1e-4
+        && rot_delta % 180 == 0
+        && let Some((pw, ph)) = rendered_px
+        && pw > 0
+        && ph > 0
+        && (pw as f32 - snap_w * d).abs() <= 4.0
+        && (ph as f32 - snap_h * d).abs() <= 4.0
+    {
+        return (pw as f32 / d, ph as f32 / d);
+    }
+    (snap_w, snap_h)
 }
 
 fn retained_pixels_total(map: &HashMap<u32, tauri_api::RenderedPage>) -> u64 {
@@ -1014,6 +1057,7 @@ pub fn DocumentStudio(
     };
     let (zoom, set_zoom) = signal::<f32>(init_zoom);
     let (visual_zoom, set_visual_zoom) = signal::<f32>(init_zoom);
+    let (dpr, set_dpr) = signal::<f32>(viewer_dpr());
     let zoom_debounce_id = StoredValue::new_local(None::<i32>);
     let pending_zoom_anchor = StoredValue::new_local(None::<ZoomAnchor>);
     let zoom_anchor_raf_id = StoredValue::new_local(None::<i32>);
@@ -2251,7 +2295,7 @@ pub fn DocumentStudio(
     Effect::new(move |_| {
         let path = tab.with(|t| t.meta.file_path.clone());
         let page_nums: Vec<u32> = pages.with(|list| list.iter().map(|p| p.source_page).collect());
-        let scale = (zoom.get() * viewer_dpr()).clamp(0.15, 6.0);
+        let scale = (zoom.get() * dpr.get()).clamp(0.15, 6.0);
         // Tracked on purpose: scrolling to another page must reprioritize.
         let anchor_idx = active_index.get();
         let my_gen = render_gen.get_value().wrapping_add(1);
@@ -3014,6 +3058,14 @@ pub fn DocumentStudio(
             }
         });
     on_cleanup(move || key_handle.remove());
+
+    let dpr_handle = window_event_listener(leptos::ev::resize, move |_| {
+        let next = viewer_dpr();
+        if (dpr.get_untracked() - next).abs() > 1e-3 {
+            set_dpr.set(next);
+        }
+    });
+    on_cleanup(move || dpr_handle.remove());
 
     // Keep visual_zoom synced whenever crisp zoom is changed externally (e.g. tab/prefs restore).
     Effect::new(move |_| {
@@ -7065,14 +7117,24 @@ pub fn DocumentStudio(
                                                 class=move || if is_active_page() { "page-stage active-page" } else { "page-stage" }
                                                 style=move || {
                                                     let vis = visual_zoom.get();
-                                                    let w = base_w * vis;
-                                                    let h = base_h * vis;
+                                                    let rendered_px = rendered_pages.with(|m| {
+                                                        m.get(&src_page).map(|p| (p.width, p.height))
+                                                    });
+                                                    let (w, h) = resolved_stage_css_size(
+                                                        base_w,
+                                                        base_h,
+                                                        vis,
+                                                        zoom.get(),
+                                                        dpr.get(),
+                                                        rot_delta,
+                                                        rendered_px,
+                                                    );
                                                     let cursor = match quick_mode.get() {
                                                         QuickMode::Hand => "grab",
                                                         QuickMode::Text | QuickMode::Comment | QuickMode::Draw => "crosshair",
                                                         _ => "default",
                                                     };
-                                                    format!("width:{w:.1}px;height:{h:.1}px;cursor:{cursor};")
+                                                    format!("width:{w:.4}px;height:{h:.4}px;cursor:{cursor};")
                                                 }
                                                 on:pointerdown=move |ev: web_sys::PointerEvent| {
                                                     if !is_active_page() {
@@ -9436,7 +9498,7 @@ mod render_window_tests {
 mod zoom_anchor_tests {
     use super::{
         capture_axis_anchor, compute_anchored_scroll_target, find_anchor_page,
-        resolve_zoom_anchor_client,
+        resolve_zoom_anchor_client, resolved_stage_css_size, snap_stage_css_size,
     };
 
     const TOP_PAD: f64 = 24.0;
@@ -9610,6 +9672,61 @@ mod zoom_anchor_tests {
         assert_eq!(
             resolve_zoom_anchor_client(100.0, 50.0, 800.0, 600.0, None),
             (500.0, 350.0)
+        );
+    }
+
+    #[test]
+    fn snap_stage_css_size_aligns_to_exact_physical_pixels() {
+        for dpr in [1.0_f32, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0] {
+            for zoom in [0.75_f32, 1.0, 1.15, 1.3748] {
+                let (w, h) = snap_stage_css_size(595.28, 841.89, zoom, dpr);
+                let pw = w * dpr;
+                let ph = h * dpr;
+                assert!(
+                    (pw - pw.round()).abs() < 1e-3,
+                    "dpr={dpr} zoom={zoom}: w*dpr={pw} not integral"
+                );
+                assert!(
+                    (ph - ph.round()).abs() < 1e-3,
+                    "dpr={dpr} zoom={zoom}: h*dpr={ph} not integral"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn resolved_stage_css_size_locks_to_bitmap_only_when_settled_and_unrotated() {
+        // Settled, unrotated, within 4 px: locks 1:1 to rendered bitmap.
+        let (w, h) = resolved_stage_css_size(
+            595.28,
+            841.89,
+            1.0,
+            1.0,
+            1.25,
+            0,
+            Some((743, 1052)),
+        );
+        assert!((w - 594.4).abs() < 1e-4);
+        assert!((h - 841.6).abs() < 1e-4);
+
+        // Active zoom transition: falls back to snapped dimensions.
+        let snap_zoom = snap_stage_css_size(595.28, 841.89, 1.1, 1.25);
+        assert_eq!(
+            resolved_stage_css_size(595.28, 841.89, 1.1, 1.0, 1.25, 0, Some((743, 1052))),
+            snap_zoom
+        );
+
+        // Stale bitmap (>4 px away): falls back to snapped dimensions.
+        let snap_one = snap_stage_css_size(595.28, 841.89, 1.0, 1.25);
+        assert_eq!(
+            resolved_stage_css_size(595.28, 841.89, 1.0, 1.0, 1.25, 0, Some((730, 1040))),
+            snap_one
+        );
+
+        // Rotated 90 deg: falls back to snapped dimensions.
+        assert_eq!(
+            resolved_stage_css_size(595.28, 841.89, 1.0, 1.0, 1.25, 90, Some((743, 1052))),
+            snap_one
         );
     }
 }
