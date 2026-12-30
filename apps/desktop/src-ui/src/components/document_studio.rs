@@ -7963,7 +7963,7 @@ pub fn DocumentStudio(
                                                             <button
                                                                 type="button"
                                                                 class="mini-btn"
-                                                                disabled=idx == 0
+                                                                disabled={idx == 0}
                                                                 on:click=move |_| move_page(idx, -1)
                                                             >
                                                                 {svg_icon(IC_CHEVRON_UP, 12, "currentColor")}
@@ -7971,7 +7971,7 @@ pub fn DocumentStudio(
                                                             <button
                                                                 type="button"
                                                                 class="mini-btn"
-                                                                disabled=idx + 1 >= total
+                                                                disabled={idx + 1 >= total}
                                                                 on:click=move |_| move_page(idx, 1)
                                                             >
                                                                 {svg_icon(IC_CHEVRON_DOWN, 12, "currentColor")}
@@ -7986,7 +7986,7 @@ pub fn DocumentStudio(
                                                             <button
                                                                 type="button"
                                                                 class="mini-btn"
-                                                                disabled=total <= 1
+                                                                disabled={total <= 1}
                                                                 on:click=move |_| delete_page(idx)
                                                             >
                                                                 {svg_icon(IC_TRASH, 12, "currentColor")}
