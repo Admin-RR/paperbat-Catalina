@@ -36,8 +36,8 @@ jobs:
           cd stage/Paperbat.app/Contents
           test "$(plutil -extract LSMinimumSystemVersion raw Info.plist)" = 10.15
           exe="MacOS/$(plutil -extract CFBundleExecutable raw Info.plist)"
-          lipo -verify_arch x86_64 "$exe"
-          vtool -show-build "$exe" | grep -E 'minos 10[.]15( |$|[.])'
+          lipo "$exe" -verify_arch x86_64
+          xcrun vtool -show-build "$exe" | grep -E 'minos 10[.]15( |$|[.])'
           cd ../../..
           codesign --force --deep --sign - stage/Paperbat.app
           codesign --verify --deep --strict stage/Paperbat.app
