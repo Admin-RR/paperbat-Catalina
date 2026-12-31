@@ -146,7 +146,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 
 ## SmartScreen and antivirus warnings
 
-Because Paperbat Windows executables are not code-signed yet (our application to the SignPath Foundation for free open-source code signing is under review), Windows SmartScreen or strict heuristic scanners may occasionally show an "Unknown publisher" warning on new releases.
+Paperbat was approved for the SignPath Foundation open-source code signing program on 2026-12-30. Until production signing is active on releases, Windows SmartScreen or strict heuristic scanners may occasionally show an "Unknown publisher" warning on new builds. Once production signing goes live, free code signing is provided by SignPath.io, certificate by SignPath Foundation (see [`SECURITY.md`](SECURITY.md#code-signing-policy)).
 
 To confirm a download is genuine:
 
