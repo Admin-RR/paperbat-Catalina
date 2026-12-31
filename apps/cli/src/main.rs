@@ -6,13 +6,14 @@ use clap::{Parser, Subcommand, ValueEnum};
 use pdf_core::{
     CertSignOptions, CompressOptions, CompressPreset, CropMargins, HeaderFooterConfig,
     ImageExportFormat, NewIdentity, NormalizedRect, PageTransform, ProtectPermissions, RgbColor,
-    SignatureExtractOptions, SigningIdentity, SigningTime, TemplateKind, add_header_footer_bates,
-    add_highlight_rect, add_redact_rect, add_stamp, add_sticky_note, add_text_annotation,
-    add_watermark, burst_pdf, compare_pdfs, compress_pdf, create_identity_pkcs12,
-    create_sample_pdf, create_template_pdf_localized, crop_pages, docx_to_pdf,
-    export_pages_to_images, export_to_docx, export_to_html, export_to_markdown,
-    extract_signature_image, extract_text, fill_form_fields, images_to_pdf, insert_blank_page,
-    insert_file_pages_after, insert_image_on_page, inspect_pdf, inspect_signatures, list_bookmarks,
+    SignatureExtractOptions, SigningIdentity, SigningTime, TemplateKind, TextEditStyle,
+    add_header_footer_bates, add_highlight_rect, add_redact_rect, add_stamp, add_sticky_note,
+    add_text_annotation, add_watermark, burst_pdf, compare_pdfs, compress_pdf,
+    create_identity_pkcs12, create_sample_pdf, create_template_pdf_localized, crop_pages,
+    docx_to_pdf, edit_text_block_styled, export_pages_to_images, export_to_docx, export_to_html,
+    export_to_markdown, extract_signature_image, extract_text, fill_form_fields,
+    find_and_replace_text, images_to_pdf, insert_blank_page, insert_file_pages_after,
+    insert_image_on_page, inspect_page_elements, inspect_pdf, inspect_signatures, list_bookmarks,
     list_form_fields, merge_pdfs, ocr_pdf_with_options, ocr_status_with_models_dir,
     parse_page_ranges, preflight_audit, protect_pdf_with_permissions, reorder_and_transform,
     rotate_pages, sanitize_metadata, search_text, sign_pdf_with_certificate, split_pdf,
@@ -138,6 +139,38 @@ enum Commands {
         file: PathBuf,
         #[arg(long, default_value_t = 0)]
         after: u32,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// List the editable text lines of one page, with their position, as JSON
+    TextBlocks {
+        input: PathBuf,
+        #[arg(long, default_value_t = 1)]
+        page: u32,
+    },
+    /// Rewrite one text line of a page in place; an empty text deletes it
+    EditText {
+        input: PathBuf,
+        #[arg(long, default_value_t = 1)]
+        page: u32,
+        /// `op_index` given by `text-blocks`
+        #[arg(long)]
+        block: usize,
+        #[arg(long, allow_hyphen_values = true)]
+        text: String,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Find and replace text across the document or on a single page
+    ReplaceText {
+        input: PathBuf,
+        #[arg(long, allow_hyphen_values = true)]
+        find: String,
+        #[arg(long, allow_hyphen_values = true)]
+        replace: String,
+        /// Optional 1-based page number to scope replacement (default: all pages)
+        #[arg(long)]
+        page: Option<u32>,
         #[arg(short, long)]
         output: PathBuf,
     },
@@ -562,7 +595,7 @@ enum Commands {
     /// Add free-form text onto a page at normalized coordinates
     AddText {
         input: PathBuf,
-        #[arg(long)]
+        #[arg(long, allow_hyphen_values = true)]
         text: String,
         #[arg(long, default_value_t = 1)]
         page: u32,
@@ -857,6 +890,31 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 file.display(),
                 output.display()
             );
+        }
+        Commands::TextBlocks { input, page } => {
+            let content = inspect_page_elements(&input, page)?;
+            println!("{}", serde_json::to_string_pretty(&content.text_blocks)?);
+        }
+        Commands::EditText {
+            input,
+            page,
+            block,
+            text,
+            output,
+        } => {
+            let style = TextEditStyle::default();
+            edit_text_block_styled(&input, page, block, &text, &style, &output)?;
+            println!("Edited text on page {page} -> {}", output.display());
+        }
+        Commands::ReplaceText {
+            input,
+            find,
+            replace,
+            page,
+            output,
+        } => {
+            let count = find_and_replace_text(&input, &find, &replace, page, &output)?;
+            println!("Replaced {count} match(es) -> {}", output.display());
         }
         Commands::InsertImage {
             input,
