@@ -1597,7 +1597,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn main() -> ExitCode {
-    match run() {
+    let result = match std::thread::Builder::new()
+        .name("paperbat-cli".into())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| run().map_err(|e| e.to_string()))
+    {
+        Ok(handle) => match handle.join() {
+            Ok(res) => res,
+            Err(_) => Err("CLI worker thread panicked".to_string()),
+        },
+        Err(_) => run().map_err(|e| e.to_string()),
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("error: {e}");
