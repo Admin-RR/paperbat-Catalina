@@ -1,0 +1,49 @@
+name: Paperbat Catalina Intel
+on:
+  push:
+    paths: ['.github/workflows/catalina.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '10.15'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: TargetZero1/paperbat
+          ref: f02f309c98990a0d7f8a64ab538b4792c7cb635d
+          persist-credentials: false
+      - name: Install build tools
+        run: |
+          rustup target add x86_64-apple-darwin wasm32-unknown-unknown
+          curl -fsSL https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-aarch64-apple-darwin.tar.gz | tar xz -C "$HOME/.cargo/bin"
+          curl -fsSL https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.0/cargo-tauri-aarch64-apple-darwin.zip -o /tmp/cli.zip
+          unzip -o /tmp/cli.zip cargo-tauri -d "$HOME/.cargo/bin"
+      - name: Build for Intel Catalina
+        working-directory: apps/desktop/src-tauri
+        run: |
+          cargo tauri build --target x86_64-apple-darwin --bundles app --config '{"bundle":{"macOS":{"minimumSystemVersion":"10.15"}}}'
+      - name: Verify and package
+        run: |
+          mkdir stage
+          ditto target/x86_64-apple-darwin/release/bundle/macos/Paperbat.app stage/Paperbat.app
+          cd stage/Paperbat.app/Contents
+          test "$(plutil -extract LSMinimumSystemVersion raw Info.plist)" = 10.15
+          exe="MacOS/$(plutil -extract CFBundleExecutable raw Info.plist)"
+          lipo -verify_arch x86_64 "$exe"
+          vtool -show-build "$exe" | grep -E 'minos 10[.]15( |$|[.])'
+          cd ../../..
+          codesign --force --deep --sign - stage/Paperbat.app
+          codesign --verify --deep --strict stage/Paperbat.app
+          ln -s /Applications stage/Applications
+          hdiutil create -volname Paperbat -srcfolder stage -fs HFS+ -format UDZO Paperbat-Catalina.dmg
+          hdiutil verify Paperbat-Catalina.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Paperbat-Catalina
+          path: Paperbat-Catalina.dmg
+          compression-level: 0
